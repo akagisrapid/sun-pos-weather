@@ -565,7 +565,7 @@
 				98CC337F2FC837FD00AA162D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 		98CC33802FC837FD00AA162D /* Build configuration list for PBXNativeTarget "SunPosWeather" */ = {
 			isa = XCConfigurationList;
@@ -574,7 +574,7 @@
 				98CC33822FC837FD00AA162D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 		98CC33832FC837FD00AA162D /* Build configuration list for PBXNativeTarget "SunPosWeatherTests" */ = {
 			isa = XCConfigurationList;
@@ -583,7 +583,7 @@
 				98CC33852FC837FD00AA162D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 		98CC33862FC837FD00AA162D /* Build configuration list for PBXNativeTarget "SunPosWeatherUITests" */ = {
 			isa = XCConfigurationList;
@@ -592,7 +592,7 @@
 				98CC33882FC837FD00AA162D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 	};

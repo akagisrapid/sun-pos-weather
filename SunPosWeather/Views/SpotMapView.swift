@@ -13,12 +13,40 @@ struct SpotMapView: View {
   @State private var editingSpot: ShootingSpot?
   @State private var editTrainAzimuth: Double = 0
   @State private var editCameraAzimuth: Double = 0
+  @State private var newTrainAzimuth: Double = 0
+  @State private var newCameraAzimuth: Double = 0
 
   var body: some View {
     NavigationStack {
       MapReader { proxy in
         Map(position: $cameraPosition) {
           UserAnnotation()
+          if showRegistration, let coord = selectedCoordinate {
+            MapPolyline(coordinates: [coord, coord.offset(bearing: newTrainAzimuth, meters: 300)])
+              .stroke(Color.brown, lineWidth: 3)
+            MapPolyline(coordinates: [coord, coord.offset(bearing: newCameraAzimuth, meters: 240)])
+              .stroke(Color.teal, lineWidth: 3)
+            Annotation("", coordinate: coord.offset(bearing: newTrainAzimuth, meters: 300)) {
+              Image(systemName: "arrowtriangle.up.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(5)
+                .background(Color.brown, in: Circle())
+                .rotationEffect(.degrees(newTrainAzimuth))
+                .shadow(radius: 1)
+            }
+            Annotation("", coordinate: coord.offset(bearing: newCameraAzimuth, meters: 240)) {
+              Image(systemName: "camera.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(5)
+                .background(Color.teal, in: Circle())
+                .shadow(radius: 1)
+            }
+            Annotation("新規地点", coordinate: coord) {
+              SpotPin(isSelected: true)
+            }
+          }
           ForEach(spots) { spot in
             let isEditing = editingSpot?.id == spot.id
             let trainAz = isEditing ? editTrainAzimuth : spot.trainAzimuth
@@ -72,6 +100,8 @@ struct SpotMapView: View {
         .onTapGesture { point in
           guard editingSpot == nil else { return }
           if let coord = proxy.convert(point, from: .local) {
+            newTrainAzimuth = 0
+            newCameraAzimuth = 0
             selectedCoordinate = coord
             showRegistration = true
           }
@@ -81,7 +111,15 @@ struct SpotMapView: View {
       .navigationBarTitleDisplayMode(.inline)
       .sheet(isPresented: $showRegistration) {
         if let coord = selectedCoordinate {
-          SpotRegistrationView(coordinate: coord)
+          SpotRegistrationView(
+            coordinate: coord,
+            trainAzimuth: $newTrainAzimuth,
+            cameraAzimuth: $newCameraAzimuth
+          )
+          .presentationDetents([.height(340), .large])
+          .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
+          .presentationDragIndicator(.visible)
+          .presentationBackground(.regularMaterial)
         }
       }
       .sheet(item: $editingSpot) { spot in

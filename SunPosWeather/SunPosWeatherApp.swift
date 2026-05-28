@@ -9,7 +9,16 @@ struct SunPosWeatherApp: App {
     do {
       return try ModelContainer(for: schema, configurations: [config])
     } catch {
-      fatalError("Could not create ModelContainer: \(error)")
+      // スキーマ不一致などで失敗した場合は既存ストアを削除して再作成
+      let storeDir = URL.applicationSupportDirectory
+      for filename in ["default.store", "default.store-wal", "default.store-shm"] {
+        try? FileManager.default.removeItem(at: storeDir.appending(path: filename))
+      }
+      do {
+        return try ModelContainer(for: schema, configurations: [config])
+      } catch {
+        fatalError("Could not create ModelContainer even after store reset: \(error)")
+      }
     }
   }()
 
