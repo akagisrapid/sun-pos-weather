@@ -1,0 +1,97 @@
+import Foundation
+
+struct TimeSlotScore: Identifiable {
+  var id: Date { time }
+  let time: Date
+  let sunAzimuth: Double
+  let sunElevation: Double
+  let cloudCover: Int
+  let cloudScore: Double
+  let lightScore: Double
+  let totalScore: Double
+}
+
+enum ScoreCalculator {
+  static func score(
+    latitude: Double, longitude: Double, date: Date,
+    cameraAzimuth: Double, cloudCover: Int
+  ) -> TimeSlotScore {
+    let solar = SolarCalculator.position(latitude: latitude, longitude: longitude, date: date)
+    let cloud = cloudScore(cloudCover: cloudCover)
+    let light = lightScore(
+      sunAzimuth: solar.azimuth, sunElevation: solar.elevation, cameraAzimuth: cameraAzimuth)
+    return TimeSlotScore(
+      time: date,
+      sunAzimuth: solar.azimuth,
+      sunElevation: solar.elevation,
+      cloudCover: cloudCover,
+      cloudScore: cloud,
+      lightScore: light,
+      totalScore: cloud * 0.4 + light * 0.6
+    )
+  }
+
+  static func scores(for spot: ShootingSpot, forecasts: [HourlyForecast]) -> [TimeSlotScore] {
+    forecasts.map { forecast in
+      let solar = SolarCalculator.position(
+        latitude: spot.latitude,
+        longitude: spot.longitude,
+        date: forecast.time
+      )
+      let cloud = cloudScore(cloudCover: forecast.cloudCover)
+      let light = lightScore(
+        sunAzimuth: solar.azimuth, sunElevation: solar.elevation, cameraAzimuth: spot.cameraAzimuth)
+      return TimeSlotScore(
+        time: forecast.time,
+        sunAzimuth: solar.azimuth,
+        sunElevation: solar.elevation,
+        cloudCover: forecast.cloudCover,
+        cloudScore: cloud,
+        lightScore: light,
+        totalScore: cloud * 0.4 + light * 0.6
+      )
+    }.sorted { $0.time < $1.time }
+  }
+
+  private static func cloudScore(cloudCover: Int) -> Double {
+    1.0 - Double(cloudCover) / 100.0
+  }
+
+  private static func lightScore(sunAzimuth: Double, sunElevation: Double, cameraAzimuth: Double)
+    -> Double
+  {
+    let az = azimuthScore(sunAzimuth: sunAzimuth, cameraAzimuth: cameraAzimuth)
+    let el = elevationScore(elevation: sunElevation)
+    return az * el
+  }
+
+  private static func azimuthScore(sunAzimuth: Double, cameraAzimuth: Double) -> Double {
+    var diff = abs(sunAzimuth - cameraAzimuth).truncatingRemainder(dividingBy: 360)
+    if diff > 180 { diff = 360 - diff }
+    switch diff {
+    case ..<45: return 1.0
+    case ..<90: return lerp(diff, 45, 90, 1.0, 0.7)
+    case ..<135: return lerp(diff, 90, 135, 0.7, 0.3)
+    default: return lerp(diff, 135, 180, 0.3, 0.0)
+    }
+  }
+
+  private static func elevationScore(elevation: Double) -> Double {
+    switch elevation {
+    case ..<0: return 0.0
+    case ..<5: return lerp(elevation, 0, 5, 0.0, 0.7)
+    case ..<20: return 1.0
+    case ..<35: return lerp(elevation, 20, 35, 1.0, 0.7)
+    case ..<55: return lerp(elevation, 35, 55, 0.7, 0.4)
+    case ..<70: return lerp(elevation, 55, 70, 0.4, 0.2)
+    default: return 0.1
+    }
+  }
+
+  private static func lerp(
+    _ value: Double, _ fromMin: Double, _ fromMax: Double, _ toMin: Double, _ toMax: Double
+  ) -> Double {
+    let t = (value - fromMin) / (fromMax - fromMin)
+    return toMin + t * (toMax - toMin)
+  }
+}

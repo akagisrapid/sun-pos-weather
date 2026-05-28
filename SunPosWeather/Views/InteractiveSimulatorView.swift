@@ -1,0 +1,304 @@
+import CoreLocation
+import MapKit
+import SwiftData
+import SwiftUI
+
+struct InteractiveSimulatorView: View {
+  let spot: ShootingSpot
+
+  @Environment(\.modelContext) private var modelContext
+  @Environment(\.dismiss) private var dismiss
+
+  @State private var selectedDate = Date()
+  @State private var selectedHour: Double
+  @State private var trainAzimuth: Double
+  @State private var cameraAzimuth: Double
+  @State private var mapPosition: MapCameraPosition
+
+  init(spot: ShootingSpot) {
+    self.spot = spot
+    let now = Date()
+    let cal = Calendar.current
+    let h = cal.component(.hour, from: now)
+    let m = cal.component(.minute, from: now)
+    _selectedHour = State(initialValue: Double(h) + Double(m) / 60.0)
+    _trainAzimuth = State(initialValue: spot.trainAzimuth)
+    _cameraAzimuth = State(initialValue: spot.cameraAzimuth)
+    let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
+    _mapPosition = State(
+      initialValue: .region(
+        MKCoordinateRegion(center: coord, latitudinalMeters: 600, longitudinalMeters: 600)
+      ))
+  }
+
+  // MARK: - Computed
+
+  private var spotCoord: CLLocationCoordinate2D {
+    CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
+  }
+
+  private var currentDate: Date {
+    var c = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
+    let totalMin = Int(selectedHour * 60)
+    c.hour = totalMin / 60
+    c.minute = totalMin % 60
+    c.second = 0
+    return Calendar.current.date(from: c) ?? selectedDate
+  }
+
+  private var cloudCover: Int {
+    guard !spot.forecasts.isEmpty else { return 0 }
+    let nearest = spot.forecasts.min(by: {
+      abs($0.time.timeIntervalSince(currentDate)) < abs($1.time.timeIntervalSince(currentDate))
+    })
+    guard let f = nearest, abs(f.time.timeIntervalSince(currentDate)) < 3600 else { return 0 }
+    return f.cloudCover
+  }
+
+  private var score: TimeSlotScore {
+    ScoreCalculator.score(
+      latitude: spot.latitude, longitude: spot.longitude,
+      date: currentDate, cameraAzimuth: cameraAzimuth, cloudCover: cloudCover
+    )
+  }
+
+  private var trainEndCoord: CLLocationCoordinate2D {
+    spotCoord.offset(bearing: trainAzimuth, meters: 280)
+  }
+  private var cameraEndCoord: CLLocationCoordinate2D {
+    spotCoord.offset(bearing: cameraAzimuth, meters: 220)
+  }
+  private var hasChanges: Bool {
+    trainAzimuth != spot.trainAzimuth || cameraAzimuth != spot.cameraAzimuth
+  }
+
+  // MARK: - Body
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(spacing: 0) {
+          mapSection
+          simulatorSection
+          controlsSection
+        }
+      }
+      .navigationTitle(spot.name)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("閉じる") { dismiss() }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("保存") { saveDirections() }
+            .disabled(!hasChanges)
+        }
+      }
+    }
+  }
+
+  // MARK: - Map Section
+
+  private var mapSection: some View {
+    Map(position: $mapPosition) {
+      Annotation("", coordinate: spotCoord) {
+        ZStack {
+          Circle().fill(Color.orange).frame(width: 22, height: 22)
+          Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(
+            .white)
+        }
+        .shadow(radius: 3)
+      }
+      MapPolyline(coordinates: [spotCoord, trainEndCoord])
+        .stroke(.brown, lineWidth: 3)
+      MapPolyline(coordinates: [spotCoord, cameraEndCoord])
+        .stroke(.teal, lineWidth: 3)
+      Annotation("", coordinate: trainEndCoord) {
+        DirectionLabel(text: "列車", color: .brown)
+      }
+      Annotation("", coordinate: cameraEndCoord) {
+        DirectionLabel(text: "カメラ", color: .teal)
+      }
+    }
+    .mapStyle(.standard(elevation: .realistic))
+    .mapControls {
+      MapCompass()
+      MapScaleView()
+    }
+    .frame(height: 230)
+  }
+
+  // MARK: - Simulator Section
+
+  private var simulatorSection: some View {
+    VStack(spacing: 12) {
+      ScoreSummaryBar(score: score)
+        .padding(.horizontal)
+        .padding(.top, 14)
+
+      SimulatorCanvas(
+        trainAzimuth: trainAzimuth,
+        cameraAzimuth: cameraAzimuth,
+        sunAzimuth: score.sunAzimuth,
+        sunElevation: score.sunElevation,
+        totalScore: score.totalScore
+      )
+      .aspectRatio(1, contentMode: .fit)
+      .padding(.horizontal, 24)
+    }
+    .padding(.bottom, 8)
+  }
+
+  // MARK: - Controls Section
+
+  private var controlsSection: some View {
+    VStack(spacing: 0) {
+      Divider()
+      Group {
+        // Date
+        HStack {
+          Label("日付", systemImage: "calendar")
+            .foregroundStyle(.primary)
+            .frame(width: 90, alignment: .leading)
+          Spacer()
+          DatePicker("", selection: $selectedDate, displayedComponents: .date)
+            .labelsHidden()
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
+        // Hour slider
+        VStack(alignment: .leading, spacing: 6) {
+          HStack {
+            Label("時刻", systemImage: "clock")
+            Spacer()
+            Text(timeString)
+              .font(.system(.body, design: .monospaced))
+              .foregroundStyle(.orange)
+            Text(currentDate.formatted(date: .omitted, time: .shortened))
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+          Slider(value: $selectedHour, in: 0.0...23.75, step: 0.25)
+            .tint(.orange)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
+        // Train azimuth
+        AzimuthPicker(label: "列車進行方向", azimuth: $trainAzimuth)
+          .padding(.horizontal)
+          .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
+        // Camera azimuth
+        AzimuthPicker(label: "カメラ向き", azimuth: $cameraAzimuth)
+          .padding(.horizontal)
+          .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
+        // Cloud cover info
+        HStack {
+          Label("雲量", systemImage: "cloud")
+            .foregroundStyle(.secondary)
+          Spacer()
+          if spot.forecasts.isEmpty {
+            Text("未取得")
+              .foregroundStyle(.secondary)
+              .font(.caption)
+          } else {
+            Text("\(cloudCover)%")
+              .foregroundStyle(.secondary)
+          }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+      }
+      .font(.subheadline)
+    }
+    .background(.regularMaterial)
+    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .padding(.horizontal)
+    .padding(.bottom, 16)
+  }
+
+  // MARK: - Helpers
+
+  private var timeString: String {
+    let h = Int(selectedHour)
+    let m = Int((selectedHour - Double(h)) * 60)
+    return String(format: "%02d:%02d", h, m)
+  }
+
+  private func saveDirections() {
+    spot.trainAzimuth = trainAzimuth
+    spot.cameraAzimuth = cameraAzimuth
+    try? modelContext.save()
+  }
+}
+
+// MARK: - Score Summary Bar
+
+private struct ScoreSummaryBar: View {
+  let score: TimeSlotScore
+
+  private var scoreColor: Color {
+    switch score.totalScore {
+    case 0.7...: return .orange
+    case 0.4...: return .yellow
+    default: return .gray
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      scoreCell(label: "総合", value: score.totalScore, color: scoreColor)
+      Divider().frame(height: 36)
+      scoreCell(label: "光線", value: score.lightScore, color: .yellow)
+      Divider().frame(height: 36)
+      scoreCell(label: "雲量", value: score.cloudScore, color: .blue)
+      Divider().frame(height: 36)
+      VStack(spacing: 1) {
+        Text("仰角").font(.caption2).foregroundStyle(.secondary)
+        Text(String(format: "%.0f°", score.sunElevation))
+          .font(.system(.callout, design: .monospaced).bold())
+          .foregroundStyle(score.sunElevation < 0 ? .gray : .orange)
+      }
+      .frame(maxWidth: .infinity)
+    }
+    .padding(.vertical, 8)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+  }
+
+  private func scoreCell(label: String, value: Double, color: Color) -> some View {
+    VStack(spacing: 1) {
+      Text(label).font(.caption2).foregroundStyle(.secondary)
+      Text(String(format: "%.0f", value * 100))
+        .font(.system(.callout, design: .monospaced).bold())
+        .foregroundStyle(color)
+    }
+    .frame(maxWidth: .infinity)
+  }
+}
+
+// MARK: - Direction Label
+
+private struct DirectionLabel: View {
+  let text: String
+  let color: Color
+  var body: some View {
+    Text(text)
+      .font(.system(size: 10, weight: .semibold))
+      .foregroundStyle(.white)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 3)
+      .background(color, in: Capsule())
+      .shadow(radius: 2)
+  }
+}

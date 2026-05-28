@@ -1,0 +1,83 @@
+import Foundation
+
+struct SolarPosition {
+  let azimuth: Double
+  let elevation: Double
+}
+
+enum SolarCalculator {
+  // NOAA General Solar Position Calculations
+  static func position(latitude: Double, longitude: Double, date: Date) -> SolarPosition {
+    let calendar = Calendar(identifier: .gregorian)
+    let utc = calendar.dateComponents(in: .gmt, from: date)
+
+    let year = Double(utc.year!)
+    let month = Double(utc.month!)
+    let day = Double(utc.day!)
+    let hourUTC = Double(utc.hour!) + Double(utc.minute!) / 60.0 + Double(utc.second!) / 3600.0
+
+    // Julian Day
+    let A = floor((14 - month) / 12)
+    let Y = year + 4800 - A
+    let M = month + 12 * A - 3
+    let jdn =
+      day + floor((153 * M + 2) / 5) + 365 * Y + floor(Y / 4) - floor(Y / 100) + floor(Y / 400)
+      - 32045
+    let jd = jdn + hourUTC / 24.0 - 0.5
+
+    let jc = (jd - 2451545.0) / 36525.0
+
+    let L0 = (280.46646 + jc * (36000.76983 + jc * 0.0003032)).truncatingRemainder(dividingBy: 360)
+    let mSun = 357.52911 + jc * (35999.05029 - 0.0001537 * jc)
+    let mRad = mSun.toRadians
+
+    let C =
+      sin(mRad) * (1.914602 - jc * (0.004817 + 0.000014 * jc))
+      + sin(2 * mRad) * (0.019993 - 0.000101 * jc)
+      + sin(3 * mRad) * 0.000289
+
+    let sunLon = L0 + C
+    let omega = 125.04 - 1934.136 * jc
+    let lambda = sunLon - 0.00569 - 0.00478 * sin(omega.toRadians)
+
+    let eps0 =
+      23.0 + (26.0 + (21.448 - jc * (46.8150 + jc * (0.00059 - jc * 0.001813))) / 60.0) / 60.0
+    let eps = eps0 + 0.00256 * cos(omega.toRadians)
+
+    let sinDec = sin(eps.toRadians) * sin(lambda.toRadians)
+    let dec = asin(sinDec).toDegrees
+
+    let y = tan((eps / 2).toRadians)
+    let ecc = 0.016708634 - jc * (0.000042037 + 0.0000001267 * jc)
+    let eqTime =
+      4
+      * (y * sin(2 * L0.toRadians)
+      - 2 * ecc * sin(mSun.toRadians)
+      + 4 * ecc * y * sin(mSun.toRadians) * cos(2 * L0.toRadians)
+      - 0.5 * y * y * sin(4 * L0.toRadians)
+      - 1.25 * ecc * ecc * sin(2 * mSun.toRadians)).toDegrees
+
+    // True solar time (minutes) and hour angle
+    let tst = (hourUTC * 60 + eqTime + longitude * 4).truncatingRemainder(dividingBy: 1440)
+    var ha = tst / 4 - 180
+    if ha < -180 { ha += 360 }
+
+    let latRad = latitude.toRadians
+    let decRad = dec.toRadians
+    let cosZenith = sin(latRad) * sin(decRad) + cos(latRad) * cos(decRad) * cos(ha.toRadians)
+    let zenith = acos(max(-1, min(1, cosZenith))).toDegrees
+    let elevation = 90 - zenith
+
+    let cosAz =
+      (sin(latRad) * cos(zenith.toRadians) - sin(decRad)) / (cos(latRad) * sin(zenith.toRadians))
+    var azimuth = acos(max(-1, min(1, cosAz))).toDegrees
+    if ha > 0 { azimuth = 360 - azimuth }
+
+    return SolarPosition(azimuth: azimuth, elevation: elevation)
+  }
+}
+
+extension Double {
+  fileprivate var toRadians: Double { self * .pi / 180 }
+  fileprivate var toDegrees: Double { self * 180 / .pi }
+}
