@@ -9,6 +9,8 @@ struct SpotDirectionEditPanel: View {
   @Environment(\.modelContext) private var modelContext
   @Environment(\.dismiss) private var dismiss
 
+  @State private var showDeleteConfirm = false
+
   private var hasChanges: Bool {
     trainAzimuth != spot.trainAzimuth || cameraAzimuth != spot.cameraAzimuth
   }
@@ -42,10 +44,27 @@ struct SpotDirectionEditPanel: View {
             .padding(8)
             .background(.thinMaterial, in: Circle())
         }
+
+        Button(role: .destructive) {
+          showDeleteConfirm = true
+        } label: {
+          Image(systemName: "trash")
+            .font(.system(size: 15))
+            .padding(8)
+            .background(.thinMaterial, in: Circle())
+        }
       }
       .padding(.horizontal)
       .padding(.top, 16)
       .padding(.bottom, 12)
+      .confirmationDialog(
+        "「\(spot.name)」を削除しますか？", isPresented: $showDeleteConfirm, titleVisibility: .visible
+      ) {
+        Button("削除", role: .destructive) {
+          modelContext.delete(spot)
+          dismiss()
+        }
+      }
 
       Divider()
 
