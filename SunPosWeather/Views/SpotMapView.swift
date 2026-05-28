@@ -123,11 +123,13 @@ struct SpotMapView: View {
         }
       }
       .sheet(item: $editingSpot) { spot in
-        SpotDirectionEditPanel(
-          spot: spot,
-          trainAzimuth: $editTrainAzimuth,
-          cameraAzimuth: $editCameraAzimuth
-        )
+        NavigationStack {
+          SpotDirectionEditPanel(
+            spot: spot,
+            trainAzimuth: $editTrainAzimuth,
+            cameraAzimuth: $editCameraAzimuth
+          )
+        }
         .presentationDetents([.height(340), .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
         .presentationDragIndicator(.visible)
