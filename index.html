@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sun Position &amp; Weather</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>Sun Position &amp; Weather</h1>
+
+        <div class="location-section">
+            <button id="getLocation">Use My Location</button>
+            <div class="divider">or enter coordinates</div>
+            <div class="manual-input">
+                <input type="number" id="lat" placeholder="Latitude" step="0.0001" min="-90" max="90">
+                <input type="number" id="lon" placeholder="Longitude" step="0.0001" min="-180" max="180">
+                <button id="search">Search</button>
+            </div>
+        </div>
+
+        <div id="loading" class="loading hidden">Loading...</div>
+        <div id="error" class="error hidden"></div>
+
+        <div id="results" class="results hidden">
+            <div class="card">
+                <h2>Sun Position</h2>
+                <div class="data-grid">
+                    <div class="data-item">
+                        <span class="label">Altitude</span>
+                        <span id="altitude" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Azimuth</span>
+                        <span id="azimuth" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Sunrise</span>
+                        <span id="sunrise" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Sunset</span>
+                        <span id="sunset" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Solar Noon</span>
+                        <span id="solarNoon" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Day Length</span>
+                        <span id="dayLength" class="value">--</span>
+                    </div>
+                </div>
+                <div class="compass-wrap">
+                    <canvas id="compassCanvas" width="200" height="200"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Weather</h2>
+                <div class="data-grid">
+                    <div class="data-item">
+                        <span class="label">Temperature</span>
+                        <span id="temperature" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Condition</span>
+                        <span id="condition" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Humidity</span>
+                        <span id="humidity" class="value">--</span>
+                    </div>
+                    <div class="data-item">
+                        <span class="label">Wind Speed</span>
+                        <span id="windSpeed" class="value">--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
