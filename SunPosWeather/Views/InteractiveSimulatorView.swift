@@ -6,13 +6,11 @@ import SwiftUI
 struct InteractiveSimulatorView: View {
   let spot: ShootingSpot
 
-  @Environment(\.modelContext) private var modelContext
   @Environment(\.dismiss) private var dismiss
 
-  @State private var selectedDate = Date()
+  @State private var selectedMonth: Int
+  @State private var selectedDay: Int
   @State private var selectedHour: Double
-  @State private var trainAzimuth: Double
-  @State private var cameraAzimuth: Double
   @State private var mapPosition: MapCameraPosition
 
   init(spot: ShootingSpot) {
@@ -22,8 +20,8 @@ struct InteractiveSimulatorView: View {
     let h = cal.component(.hour, from: now)
     let m = cal.component(.minute, from: now)
     _selectedHour = State(initialValue: Double(h) + Double(m) / 60.0)
-    _trainAzimuth = State(initialValue: spot.trainAzimuth)
-    _cameraAzimuth = State(initialValue: spot.cameraAzimuth)
+    _selectedMonth = State(initialValue: cal.component(.month, from: now))
+    _selectedDay = State(initialValue: cal.component(.day, from: now))
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
     _mapPosition = State(
       initialValue: .region(
@@ -37,13 +35,28 @@ struct InteractiveSimulatorView: View {
     CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
   }
 
+  private var maxDayForMonth: Int {
+    let year = Calendar.current.component(.year, from: Date())
+    var c = DateComponents()
+    c.year = year
+    c.month = selectedMonth
+    if let d = Calendar.current.date(from: c) {
+      return Calendar.current.range(of: .day, in: .month, for: d)?.count ?? 31
+    }
+    return 31
+  }
+
   private var currentDate: Date {
-    var c = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
+    let year = Calendar.current.component(.year, from: Date())
+    var c = DateComponents()
+    c.year = year
+    c.month = selectedMonth
+    c.day = min(selectedDay, maxDayForMonth)
     let totalMin = Int(selectedHour * 60)
     c.hour = totalMin / 60
     c.minute = totalMin % 60
     c.second = 0
-    return Calendar.current.date(from: c) ?? selectedDate
+    return Calendar.current.date(from: c) ?? Date()
   }
 
   private var cloudCover: Int {
@@ -58,18 +71,15 @@ struct InteractiveSimulatorView: View {
   private var score: TimeSlotScore {
     ScoreCalculator.score(
       latitude: spot.latitude, longitude: spot.longitude,
-      date: currentDate, cameraAzimuth: cameraAzimuth, cloudCover: cloudCover
+      date: currentDate, cameraAzimuth: spot.cameraAzimuth, cloudCover: cloudCover
     )
   }
 
   private var trainEndCoord: CLLocationCoordinate2D {
-    spotCoord.offset(bearing: trainAzimuth, meters: 280)
+    spotCoord.offset(bearing: spot.trainAzimuth, meters: 280)
   }
   private var cameraEndCoord: CLLocationCoordinate2D {
-    spotCoord.offset(bearing: cameraAzimuth, meters: 220)
-  }
-  private var hasChanges: Bool {
-    trainAzimuth != spot.trainAzimuth || cameraAzimuth != spot.cameraAzimuth
+    spotCoord.offset(bearing: spot.cameraAzimuth, meters: 220)
   }
 
   // MARK: - Body
@@ -83,15 +93,22 @@ struct InteractiveSimulatorView: View {
           controlsSection
         }
       }
-      .navigationTitle(spot.name)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("閉じる") { dismiss() }
         }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("保存") { saveDirections() }
-            .disabled(!hasChanges)
+        ToolbarItem(placement: .principal) {
+          VStack(spacing: 1) {
+            Text(spot.name)
+              .font(.headline)
+            Text(
+              String(
+                format: "%d月%d日  %@", selectedMonth, min(selectedDay, maxDayForMonth), timeString)
+            )
+            .font(.caption)
+            .foregroundStyle(.orange)
+          }
         }
       }
     }
@@ -137,8 +154,8 @@ struct InteractiveSimulatorView: View {
         .padding(.top, 14)
 
       SimulatorCanvas(
-        trainAzimuth: trainAzimuth,
-        cameraAzimuth: cameraAzimuth,
+        trainAzimuth: spot.trainAzimuth,
+        cameraAzimuth: spot.cameraAzimuth,
         sunAzimuth: score.sunAzimuth,
         sunElevation: score.sunElevation,
         totalScore: score.totalScore
@@ -155,14 +172,26 @@ struct InteractiveSimulatorView: View {
     VStack(spacing: 0) {
       Divider()
       Group {
-        // Date
+        // Date (month + day only)
         HStack {
           Label("日付", systemImage: "calendar")
             .foregroundStyle(.primary)
             .frame(width: 90, alignment: .leading)
           Spacer()
-          DatePicker("", selection: $selectedDate, displayedComponents: .date)
-            .labelsHidden()
+          HStack(spacing: 2) {
+            Picker("月", selection: $selectedMonth) {
+              ForEach(1...12, id: \.self) { m in
+                Text("\(m)月").tag(m)
+              }
+            }
+            .pickerStyle(.menu)
+            Picker("日", selection: $selectedDay) {
+              ForEach(1...maxDayForMonth, id: \.self) { d in
+                Text("\(d)日").tag(d)
+              }
+            }
+            .pickerStyle(.menu)
+          }
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
@@ -186,20 +215,6 @@ struct InteractiveSimulatorView: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
-
-        Divider().padding(.leading)
-
-        // Train azimuth
-        AzimuthPicker(label: "列車進行方向", azimuth: $trainAzimuth)
-          .padding(.horizontal)
-          .padding(.vertical, 10)
-
-        Divider().padding(.leading)
-
-        // Camera azimuth
-        AzimuthPicker(label: "カメラ向き", azimuth: $cameraAzimuth)
-          .padding(.horizontal)
-          .padding(.vertical, 10)
 
         Divider().padding(.leading)
 
@@ -234,12 +249,6 @@ struct InteractiveSimulatorView: View {
     let h = Int(selectedHour)
     let m = Int((selectedHour - Double(h)) * 60)
     return String(format: "%02d:%02d", h, m)
-  }
-
-  private func saveDirections() {
-    spot.trainAzimuth = trainAzimuth
-    spot.cameraAzimuth = cameraAzimuth
-    try? modelContext.save()
   }
 }
 
