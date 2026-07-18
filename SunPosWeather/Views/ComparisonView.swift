@@ -145,7 +145,7 @@ private struct ComparisonRow: View {
   @Binding var time: Date
   let onShowDetail: () -> Void
 
-  private var scoreColor: Color {
+  private var totalScoreColor: Color {
     switch score.totalScore {
     case 0.7...: return .orange
     case 0.4...: return .yellow
@@ -167,17 +167,20 @@ private struct ComparisonRow: View {
           .datePickerStyle(.compact)
       }
 
-      HStack(spacing: 14) {
-        Text(String(format: "%.0f", score.totalScore * 100))
-          .font(.system(.title3, design: .monospaced).bold())
-          .foregroundStyle(scoreColor)
-          .frame(width: 36, alignment: .leading)
+      HStack(spacing: 0) {
+        scoreCell(label: "総合", value: score.totalScore, color: totalScoreColor)
+        Divider().frame(height: 30)
+        scoreCell(label: "光線", value: score.lightScore, color: .yellow)
+        Divider().frame(height: 30)
+        scoreCell(label: "雲量", value: score.cloudScore, color: .blue)
 
-        VStack(alignment: .leading, spacing: 2) {
+        Spacer()
+
+        VStack(alignment: .trailing, spacing: 2) {
           HStack(spacing: 4) {
             Image(systemName: "cloud").font(.caption2)
             if spot.forecasts.isEmpty {
-              Text("予報未取得").font(.caption2)
+              Text("未取得").font(.caption2)
             } else {
               Text("\(score.cloudCover)%").font(.caption2)
             }
@@ -189,16 +192,25 @@ private struct ComparisonRow: View {
         }
         .foregroundStyle(.secondary)
 
-        Spacer()
-
         Button(action: onShowDetail) {
           Image(systemName: "chevron.right.circle")
             .foregroundStyle(.secondary)
+            .padding(.leading, 10)
         }
         .buttonStyle(.plain)
       }
     }
     .padding(.vertical, 4)
+  }
+
+  private func scoreCell(label: String, value: Double, color: Color) -> some View {
+    VStack(spacing: 1) {
+      Text(label).font(.caption2).foregroundStyle(.secondary)
+      Text(String(format: "%.0f", value * 100))
+        .font(.system(.callout, design: .monospaced).bold())
+        .foregroundStyle(color)
+    }
+    .frame(width: 44)
   }
 }
 
