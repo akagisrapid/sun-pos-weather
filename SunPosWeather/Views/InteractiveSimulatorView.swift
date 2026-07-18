@@ -62,12 +62,7 @@ struct InteractiveSimulatorView: View {
   private var cloudCover: Int { cloudCover(at: currentDate) }
 
   private func cloudCover(at date: Date) -> Int {
-    guard !spot.forecasts.isEmpty else { return 0 }
-    let nearest = spot.forecasts.min(by: {
-      abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
-    })
-    guard let f = nearest, abs(f.time.timeIntervalSince(date)) < 3600 else { return 0 }
-    return f.cloudCover
+    ScoreCalculator.nearestCloudCover(in: spot.forecasts, at: date)
   }
 
   private var dayStart: Date {

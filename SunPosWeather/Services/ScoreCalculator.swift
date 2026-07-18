@@ -43,6 +43,27 @@ enum ScoreCalculator {
     scores(for: spot, on: day).max { $0.totalScore < $1.totalScore }
   }
 
+  /// 指定した日時ちょうどのスコア。雲量は forecasts から最も近い時刻（1時間以内）を採用し、無ければ 0
+  static func score(for spot: ShootingSpot, at date: Date) -> TimeSlotScore {
+    score(
+      latitude: spot.latitude, longitude: spot.longitude, date: date,
+      cameraAzimuth: spot.cameraAzimuth,
+      cloudCover: nearestCloudCover(in: spot.forecasts, at: date)
+    )
+  }
+
+  /// forecasts の中から date に最も近い時刻の雲量を返す。tolerance を超える場合は 0
+  static func nearestCloudCover(
+    in forecasts: [HourlyForecast], at date: Date, tolerance: TimeInterval = 3600
+  ) -> Int {
+    guard !forecasts.isEmpty else { return 0 }
+    let nearest = forecasts.min {
+      abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
+    }
+    guard let nearest, abs(nearest.time.timeIntervalSince(date)) < tolerance else { return 0 }
+    return nearest.cloudCover
+  }
+
   static func scores(for spot: ShootingSpot, forecasts: [HourlyForecast]) -> [TimeSlotScore] {
     forecasts.map { forecast in
       let solar = SolarCalculator.position(

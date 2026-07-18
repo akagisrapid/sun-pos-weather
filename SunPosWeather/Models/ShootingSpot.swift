@@ -14,6 +14,8 @@ final class ShootingSpot {
   // リリース後にケースを増やす場合は VersionedSchema 化を検討すること。
   var genreRaw: String = SpotGenre.railway.rawValue
   var lastFetchedAt: Date?
+  /// 比較ビューで指定する「この地点を撮る目安時刻」（0.0〜23.99 の時、分は小数）。未設定なら nil
+  var targetHour: Double?
   @Relationship(deleteRule: .cascade) var forecasts: [HourlyForecast]
 
   var genre: SpotGenre {
@@ -35,6 +37,7 @@ final class ShootingSpot {
     self.createdAt = Date()
     self.genreRaw = genre.rawValue
     self.lastFetchedAt = nil
+    self.targetHour = nil
     self.forecasts = []
   }
 }
