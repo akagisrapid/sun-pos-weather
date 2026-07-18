@@ -70,8 +70,13 @@ enum SolarCalculator {
 
     let cosAz =
       (sin(latRad) * cos(zenith.toRadians) - sin(decRad)) / (cos(latRad) * sin(zenith.toRadians))
-    var azimuth = acos(max(-1, min(1, cosAz))).toDegrees
-    if ha > 0 { azimuth = 360 - azimuth }
+    let rawAz = acos(max(-1, min(1, cosAz))).toDegrees
+    let azimuth: Double
+    if ha > 0 {
+      azimuth = (rawAz + 180).truncatingRemainder(dividingBy: 360)
+    } else {
+      azimuth = (540 - rawAz).truncatingRemainder(dividingBy: 360)
+    }
 
     return SolarPosition(azimuth: azimuth, elevation: elevation)
   }
