@@ -11,10 +11,11 @@ struct SpotMapView: View {
   @State private var selectedCoordinate: CLLocationCoordinate2D?
   @State private var showRegistration = false
   @State private var editingSpot: ShootingSpot?
-  @State private var editTrainAzimuth: Double = 0
+  @State private var editSubjectAzimuth: Double = 0
   @State private var editCameraAzimuth: Double = 0
-  @State private var newTrainAzimuth: Double = 0
+  @State private var newSubjectAzimuth: Double = 0
   @State private var newCameraAzimuth: Double = 0
+  @State private var newGenre: SpotGenre = .railway
 
   var body: some View {
     NavigationStack {
@@ -22,19 +23,26 @@ struct SpotMapView: View {
         Map(position: $cameraPosition) {
           UserAnnotation()
           if showRegistration, let coord = selectedCoordinate {
-            MapPolyline(coordinates: [coord, coord.offset(bearing: newTrainAzimuth, meters: 300)])
-              .stroke(Color.brown, lineWidth: 3)
-            MapPolyline(coordinates: [coord, coord.offset(bearing: newCameraAzimuth, meters: 240)])
-              .stroke(Color.teal, lineWidth: 3)
-            Annotation("", coordinate: coord.offset(bearing: newTrainAzimuth, meters: 300)) {
-              Image(systemName: "arrowtriangle.up.fill")
+            if newGenre.subjectAxisLabel != nil {
+              MapPolyline(coordinates: [
+                coord, coord.offset(bearing: newSubjectAzimuth, meters: 300),
+              ])
+              .stroke(newGenre.axisColor, lineWidth: 3)
+              Annotation("", coordinate: coord.offset(bearing: newSubjectAzimuth, meters: 300)) {
+                Image(
+                  systemName: newGenre.showsDirectionArrow
+                    ? "arrowtriangle.up.fill" : newGenre.subjectAxisIcon
+                )
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(5)
-                .background(Color.brown, in: Circle())
-                .rotationEffect(.degrees(newTrainAzimuth))
+                .background(newGenre.axisColor, in: Circle())
+                .rotationEffect(.degrees(newGenre.showsDirectionArrow ? newSubjectAzimuth : 0))
                 .shadow(radius: 1)
+              }
             }
+            MapPolyline(coordinates: [coord, coord.offset(bearing: newCameraAzimuth, meters: 240)])
+              .stroke(Color.teal, lineWidth: 3)
             Annotation("", coordinate: coord.offset(bearing: newCameraAzimuth, meters: 240)) {
               Image(systemName: "camera.fill")
                 .font(.system(size: 11, weight: .bold))
@@ -44,29 +52,35 @@ struct SpotMapView: View {
                 .shadow(radius: 1)
             }
             Annotation("新規地点", coordinate: coord) {
-              SpotPin(isSelected: true)
+              SpotPin(isSelected: true, icon: newGenre.icon)
             }
           }
           ForEach(spots) { spot in
             let isEditing = editingSpot?.id == spot.id
-            let trainAz = isEditing ? editTrainAzimuth : spot.trainAzimuth
+            let genre = spot.genre
+            let subjectAz = isEditing ? editSubjectAzimuth : spot.subjectAzimuth
             let cameraAz = isEditing ? editCameraAzimuth : spot.cameraAzimuth
             let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
 
-            MapPolyline(coordinates: [coord, coord.offset(bearing: trainAz, meters: 300)])
-              .stroke(Color.brown.opacity(isEditing ? 1.0 : 0.65), lineWidth: isEditing ? 3 : 2)
-            MapPolyline(coordinates: [coord, coord.offset(bearing: cameraAz, meters: 240)])
-              .stroke(Color.teal.opacity(isEditing ? 1.0 : 0.65), lineWidth: isEditing ? 3 : 2)
-
-            Annotation("", coordinate: coord.offset(bearing: trainAz, meters: 300)) {
-              Image(systemName: "arrowtriangle.up.fill")
+            if genre.subjectAxisLabel != nil {
+              MapPolyline(coordinates: [coord, coord.offset(bearing: subjectAz, meters: 300)])
+                .stroke(
+                  genre.axisColor.opacity(isEditing ? 1.0 : 0.65), lineWidth: isEditing ? 3 : 2)
+              Annotation("", coordinate: coord.offset(bearing: subjectAz, meters: 300)) {
+                Image(
+                  systemName: genre.showsDirectionArrow
+                    ? "arrowtriangle.up.fill" : genre.subjectAxisIcon
+                )
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(5)
-                .background(Color.brown.opacity(isEditing ? 1.0 : 0.65), in: Circle())
-                .rotationEffect(.degrees(trainAz))
+                .background(genre.axisColor.opacity(isEditing ? 1.0 : 0.65), in: Circle())
+                .rotationEffect(.degrees(genre.showsDirectionArrow ? subjectAz : 0))
                 .shadow(radius: 1)
+              }
             }
+            MapPolyline(coordinates: [coord, coord.offset(bearing: cameraAz, meters: 240)])
+              .stroke(Color.teal.opacity(isEditing ? 1.0 : 0.65), lineWidth: isEditing ? 3 : 2)
 
             Annotation("", coordinate: coord.offset(bearing: cameraAz, meters: 240)) {
               Image(systemName: "camera.fill")
@@ -79,14 +93,14 @@ struct SpotMapView: View {
 
             Annotation(spot.name, coordinate: coord) {
               Button {
-                editTrainAzimuth = spot.trainAzimuth
+                editSubjectAzimuth = spot.subjectAzimuth
                 editCameraAzimuth = spot.cameraAzimuth
                 editingSpot = spot
                 cameraPosition = .region(
                   MKCoordinateRegion(center: coord, latitudinalMeters: 700, longitudinalMeters: 700)
                 )
               } label: {
-                SpotPin(isSelected: isEditing)
+                SpotPin(isSelected: isEditing, icon: genre.icon)
               }
             }
           }
@@ -100,7 +114,8 @@ struct SpotMapView: View {
         .onTapGesture { point in
           guard editingSpot == nil else { return }
           if let coord = proxy.convert(point, from: .local) {
-            newTrainAzimuth = 0
+            newGenre = .railway
+            newSubjectAzimuth = 0
             newCameraAzimuth = 0
             selectedCoordinate = coord
             showRegistration = true
@@ -113,7 +128,8 @@ struct SpotMapView: View {
         if let coord = selectedCoordinate {
           SpotRegistrationView(
             coordinate: coord,
-            trainAzimuth: $newTrainAzimuth,
+            genre: $newGenre,
+            subjectAzimuth: $newSubjectAzimuth,
             cameraAzimuth: $newCameraAzimuth
           )
           .presentationDetents([.height(340), .large])
@@ -126,7 +142,7 @@ struct SpotMapView: View {
         NavigationStack {
           SpotDirectionEditPanel(
             spot: spot,
-            trainAzimuth: $editTrainAzimuth,
+            subjectAzimuth: $editSubjectAzimuth,
             cameraAzimuth: $editCameraAzimuth
           )
         }
@@ -141,10 +157,11 @@ struct SpotMapView: View {
 
 private struct SpotPin: View {
   let isSelected: Bool
+  let icon: String
 
   var body: some View {
     VStack(spacing: 2) {
-      Image(systemName: "camera.fill")
+      Image(systemName: icon)
         .font(.system(size: 14, weight: .bold))
         .foregroundStyle(.white)
         .padding(8)

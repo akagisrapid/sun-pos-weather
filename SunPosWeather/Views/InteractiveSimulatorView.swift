@@ -59,13 +59,43 @@ struct InteractiveSimulatorView: View {
     return Calendar.current.date(from: c) ?? Date()
   }
 
-  private var cloudCover: Int {
+  private var cloudCover: Int { cloudCover(at: currentDate) }
+
+  private func cloudCover(at date: Date) -> Int {
     guard !spot.forecasts.isEmpty else { return 0 }
     let nearest = spot.forecasts.min(by: {
-      abs($0.time.timeIntervalSince(currentDate)) < abs($1.time.timeIntervalSince(currentDate))
+      abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
     })
-    guard let f = nearest, abs(f.time.timeIntervalSince(currentDate)) < 3600 else { return 0 }
+    guard let f = nearest, abs(f.time.timeIntervalSince(date)) < 3600 else { return 0 }
     return f.cloudCover
+  }
+
+  private var dayStart: Date {
+    let year = Calendar.current.component(.year, from: Date())
+    var c = DateComponents()
+    c.year = year
+    c.month = selectedMonth
+    c.day = min(selectedDay, maxDayForMonth)
+    c.hour = 0
+    c.minute = 0
+    c.second = 0
+    return Calendar.current.date(from: c) ?? Date()
+  }
+
+  private var dailyScores: [TimeSlotScore] {
+    (0..<96).compactMap { i in
+      guard let t = Calendar.current.date(byAdding: .minute, value: i * 15, to: dayStart) else {
+        return nil
+      }
+      return ScoreCalculator.score(
+        latitude: spot.latitude, longitude: spot.longitude,
+        date: t, cameraAzimuth: spot.cameraAzimuth, cloudCover: cloudCover(at: t)
+      )
+    }
+  }
+
+  private var sunTimes: SunTimes {
+    SolarCalculator.sunTimes(latitude: spot.latitude, longitude: spot.longitude, date: dayStart)
   }
 
   private var score: TimeSlotScore {
@@ -75,8 +105,8 @@ struct InteractiveSimulatorView: View {
     )
   }
 
-  private var trainEndCoord: CLLocationCoordinate2D {
-    spotCoord.offset(bearing: spot.trainAzimuth, meters: 280)
+  private var subjectEndCoord: CLLocationCoordinate2D {
+    spotCoord.offset(bearing: spot.subjectAzimuth, meters: 280)
   }
   private var cameraEndCoord: CLLocationCoordinate2D {
     spotCoord.offset(bearing: spot.cameraAzimuth, meters: 220)
@@ -126,13 +156,15 @@ struct InteractiveSimulatorView: View {
         }
         .shadow(radius: 3)
       }
-      MapPolyline(coordinates: [spotCoord, trainEndCoord])
-        .stroke(.brown, lineWidth: 3)
+      if let axisLabel = spot.genre.subjectAxisLabel {
+        MapPolyline(coordinates: [spotCoord, subjectEndCoord])
+          .stroke(spot.genre.axisColor, lineWidth: 3)
+        Annotation("", coordinate: subjectEndCoord) {
+          DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
+        }
+      }
       MapPolyline(coordinates: [spotCoord, cameraEndCoord])
         .stroke(.teal, lineWidth: 3)
-      Annotation("", coordinate: trainEndCoord) {
-        DirectionLabel(text: "列車", color: .brown)
-      }
       Annotation("", coordinate: cameraEndCoord) {
         DirectionLabel(text: "カメラ", color: .teal)
       }
@@ -154,7 +186,8 @@ struct InteractiveSimulatorView: View {
         .padding(.top, 14)
 
       SimulatorCanvas(
-        trainAzimuth: spot.trainAzimuth,
+        genre: spot.genre,
+        subjectAzimuth: spot.subjectAzimuth,
         cameraAzimuth: spot.cameraAzimuth,
         sunAzimuth: score.sunAzimuth,
         sunElevation: score.sunElevation,
@@ -198,6 +231,13 @@ struct InteractiveSimulatorView: View {
 
         Divider().padding(.leading)
 
+        // Daily score chart
+        DailyScoreChart(scores: dailyScores, selectedHour: $selectedHour, sunTimes: sunTimes)
+          .padding(.horizontal)
+          .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
         // Hour slider
         VStack(alignment: .leading, spacing: 6) {
           HStack {
@@ -212,6 +252,28 @@ struct InteractiveSimulatorView: View {
           }
           Slider(value: $selectedHour, in: 0.0...23.75, step: 0.25)
             .tint(.orange)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
+        // Sunrise / sunset info
+        HStack {
+          Label("日の出・日の入り", systemImage: "sunrise")
+            .foregroundStyle(.secondary)
+          Spacer()
+          if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
+            Text(
+              "\(sunrise.formatted(date: .omitted, time: .shortened)) / \(sunset.formatted(date: .omitted, time: .shortened))"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+          } else {
+            Text("なし")
+              .foregroundStyle(.secondary)
+              .font(.caption)
+          }
         }
         .padding(.horizontal)
         .padding(.vertical, 10)

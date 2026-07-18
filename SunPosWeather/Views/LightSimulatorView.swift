@@ -13,7 +13,8 @@ struct LightSimulatorView: View {
 
         // Simulator diagram
         SimulatorCanvas(
-          trainAzimuth: spot.trainAzimuth,
+          genre: spot.genre,
+          subjectAzimuth: spot.subjectAzimuth,
           cameraAzimuth: spot.cameraAzimuth,
           sunAzimuth: score.sunAzimuth,
           sunElevation: score.sunElevation,
@@ -23,7 +24,7 @@ struct LightSimulatorView: View {
         .padding(.horizontal)
 
         // Legend
-        LegendView()
+        LegendView(genre: spot.genre)
           .padding(.horizontal)
 
         Spacer()
@@ -72,11 +73,24 @@ private struct ScoreCell: View {
 // MARK: - Simulator Canvas
 
 struct SimulatorCanvas: View {
-  let trainAzimuth: Double
+  let genre: SpotGenre
+  let subjectAzimuth: Double?
   let cameraAzimuth: Double
   let sunAzimuth: Double
   let sunElevation: Double
   let totalScore: Double
+
+  init(
+    genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double,
+    sunAzimuth: Double, sunElevation: Double, totalScore: Double
+  ) {
+    self.genre = genre
+    self.subjectAzimuth = subjectAzimuth
+    self.cameraAzimuth = cameraAzimuth
+    self.sunAzimuth = sunAzimuth
+    self.sunElevation = sunElevation
+    self.totalScore = totalScore
+  }
 
   var body: some View {
     Canvas { ctx, size in
@@ -84,7 +98,9 @@ struct SimulatorCanvas: View {
       let radius = min(size.width, size.height) / 2 - 20
 
       drawCompassRose(ctx: ctx, center: center, radius: radius)
-      drawTrackLine(ctx: ctx, center: center, radius: radius)
+      if let subjectAzimuth {
+        drawSubjectAxisLine(ctx: ctx, center: center, radius: radius, azimuth: subjectAzimuth)
+      }
       drawSunRay(ctx: ctx, center: center, radius: radius)
       drawSunIcon(ctx: ctx, center: center, radius: radius)
       drawCameraIcon(ctx: ctx, center: center)
@@ -115,10 +131,13 @@ struct SimulatorCanvas: View {
     }
   }
 
-  // Train track line
-  private func drawTrackLine(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
-    let a1 = (trainAzimuth - 90).toRadians
-    let a2 = (trainAzimuth + 90).toRadians
+  // Subject axis line (train track / runway / other)
+  private func drawSubjectAxisLine(
+    ctx: GraphicsContext, center: CGPoint, radius: CGFloat, azimuth: Double
+  ) {
+    let color = genre.axisColor
+    let a1 = (azimuth - 90).toRadians
+    let a2 = (azimuth + 90).toRadians
     let p1 = CGPoint(x: center.x + radius * cos(a1), y: center.y + radius * sin(a1))
     let p2 = CGPoint(x: center.x + radius * cos(a2), y: center.y + radius * sin(a2))
 
@@ -126,15 +145,16 @@ struct SimulatorCanvas: View {
     path.move(to: p1)
     path.addLine(to: p2)
     ctx.stroke(
-      path, with: .color(.brown.opacity(0.8)),
+      path, with: .color(color.opacity(0.8)),
       style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [8, 4]))
 
-    // Arrow indicating train direction
-    let arrowAngle = (trainAzimuth - 90).toRadians
+    guard genre.showsDirectionArrow else { return }
+    // Arrow indicating subject direction
+    let arrowAngle = (azimuth - 90).toRadians
     let arrowTip = CGPoint(
       x: center.x + (radius - 10) * cos(arrowAngle),
       y: center.y + (radius - 10) * sin(arrowAngle))
-    drawArrowhead(ctx: ctx, at: arrowTip, angle: arrowAngle, size: 10, color: .brown)
+    drawArrowhead(ctx: ctx, at: arrowTip, angle: arrowAngle, size: 10, color: color)
   }
 
   // Sun ray from circle edge to center
@@ -243,9 +263,13 @@ struct SimulatorCanvas: View {
 // MARK: - Legend
 
 private struct LegendView: View {
+  let genre: SpotGenre
+
   var body: some View {
     HStack(spacing: 16) {
-      LegendItem(color: .brown, label: "列車軌道")
+      if let axisLabel = genre.subjectAxisLabel {
+        LegendItem(color: genre.axisColor, label: axisLabel)
+      }
       LegendItem(color: .teal, label: "カメラ")
       LegendItem(color: .yellow, label: "太陽・光線")
     }

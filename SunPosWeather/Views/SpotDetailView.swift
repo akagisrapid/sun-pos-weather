@@ -8,21 +8,25 @@ struct SpotDetailView: View {
   @State private var selectedDate = Date()
   @State private var isLoading = false
   @State private var errorMessage: String?
-  @State private var scores: [TimeSlotScore] = []
   @State private var selectedScore: TimeSlotScore?
 
   private var filteredScores: [TimeSlotScore] {
-    let cal = Calendar.current
-    return scores.filter { cal.isDate($0.time, inSameDayAs: selectedDate) }
+    ScoreCalculator.scores(for: spot, on: selectedDate)
   }
 
   var body: some View {
     List {
       Section {
+        LabeledContent("ジャンル") {
+          Label(spot.genre.label, systemImage: spot.genre.icon)
+        }
         LabeledContent("座標", value: String(format: "%.5f, %.5f", spot.latitude, spot.longitude))
-        LabeledContent(
-          "列車方向",
-          value: String(format: "%.0f° %@", spot.trainAzimuth, compassLabel(spot.trainAzimuth)))
+        if let axisLabel = spot.genre.subjectAxisLabel {
+          LabeledContent(
+            axisLabel,
+            value: String(
+              format: "%.0f° %@", spot.subjectAzimuth, compassLabel(spot.subjectAzimuth)))
+        }
         LabeledContent(
           "カメラ向き",
           value: String(format: "%.0f° %@", spot.cameraAzimuth, compassLabel(spot.cameraAzimuth)))
@@ -32,7 +36,6 @@ struct SpotDetailView: View {
 
       Section {
         DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
-          .onChange(of: selectedDate) { _, _ in refreshScores() }
 
         Button {
           Task { await fetchWeather() }
@@ -66,7 +69,7 @@ struct SpotDetailView: View {
         } header: {
           Text(selectedDate.formatted(date: .long, time: .omitted))
         }
-      } else if !scores.isEmpty {
+      } else if !spot.forecasts.isEmpty {
         Section {
           Text("選択した日付のデータがありません")
             .foregroundStyle(.secondary)
@@ -82,35 +85,17 @@ struct SpotDetailView: View {
         }
       }
     }
-    .onAppear { refreshScores() }
     .sheet(item: $selectedScore) { score in
       LightSimulatorView(spot: spot, score: score)
         .presentationDetents([.medium, .large])
     }
   }
 
-  private func refreshScores() {
-    scores = ScoreCalculator.scores(for: spot, forecasts: spot.forecasts)
-  }
-
   private func fetchWeather() async {
     isLoading = true
     errorMessage = nil
     do {
-      let data = try await WeatherService.fetch(latitude: spot.latitude, longitude: spot.longitude)
-      // Remove existing forecasts and insert new ones
-      for forecast in spot.forecasts { modelContext.delete(forecast) }
-      for entry in data {
-        let forecast = HourlyForecast(
-          time: entry.time,
-          cloudCover: entry.cloudCover,
-          precipitationProbability: entry.precipitationProbability
-        )
-        forecast.spot = spot
-        modelContext.insert(forecast)
-      }
-      try? modelContext.save()
-      refreshScores()
+      try await WeatherService.refresh(spot: spot, context: modelContext)
     } catch {
       errorMessage = "取得失敗: \(error.localizedDescription)"
     }

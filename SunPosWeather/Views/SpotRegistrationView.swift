@@ -9,7 +9,8 @@ struct SpotRegistrationView: View {
   @Environment(\.dismiss) private var dismiss
 
   @State private var name = ""
-  @Binding var trainAzimuth: Double
+  @Binding var genre: SpotGenre
+  @Binding var subjectAzimuth: Double
   @Binding var cameraAzimuth: Double
 
   private var canSave: Bool {
@@ -49,17 +50,28 @@ struct SpotRegistrationView: View {
         .padding(.horizontal)
         .padding(.bottom, 12)
 
+      Picker("ジャンル", selection: $genre) {
+        ForEach(SpotGenre.allCases) { g in
+          Label(g.label, systemImage: g.icon).tag(g)
+        }
+      }
+      .pickerStyle(.segmented)
+      .padding(.horizontal)
+      .padding(.bottom, 12)
+
       Divider()
 
       // Direction sliders
       VStack(spacing: 0) {
-        directionRow(
-          label: "列車進行方向",
-          systemImage: "tram",
-          color: .brown,
-          azimuth: $trainAzimuth
-        )
-        Divider().padding(.leading, 52)
+        if let axisLabel = genre.subjectAxisLabel {
+          directionRow(
+            label: axisLabel,
+            systemImage: genre.subjectAxisIcon,
+            color: genre.axisColor,
+            azimuth: $subjectAzimuth
+          )
+          Divider().padding(.leading, 52)
+        }
         directionRow(
           label: "カメラ向き",
           systemImage: "camera",
@@ -72,7 +84,9 @@ struct SpotRegistrationView: View {
 
       // Legend + Save
       HStack(spacing: 16) {
-        legendItem(color: .brown, label: "列車")
+        if let axisLabel = genre.subjectAxisLabel {
+          legendItem(color: genre.axisColor, label: axisLabel)
+        }
         legendItem(color: .teal, label: "カメラ")
         Spacer()
         Button {
@@ -146,8 +160,9 @@ struct SpotRegistrationView: View {
       name: name.trimmingCharacters(in: .whitespaces),
       latitude: coordinate.latitude,
       longitude: coordinate.longitude,
-      trainAzimuth: trainAzimuth,
-      cameraAzimuth: cameraAzimuth
+      subjectAzimuth: subjectAzimuth,
+      cameraAzimuth: cameraAzimuth,
+      genre: genre
     )
     modelContext.insert(spot)
     dismiss()

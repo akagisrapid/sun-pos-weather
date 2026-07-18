@@ -80,6 +80,75 @@ enum SolarCalculator {
 
     return SolarPosition(azimuth: azimuth, elevation: elevation)
   }
+
+  // MARK: - Sunrise / Sunset
+
+  /// 大気差＋太陽視半径を考慮した日の出・日の入りの仰角しきい値
+  private static let sunriseSunsetElevation = -0.833
+
+  /// 指定日（カレンダー日、ローカルタイムゾーン基準）の日の出・日の入り時刻。
+  /// 既存の position() を 10 分刻みでスキャンし、しきい値を跨ぐ区間を二分法で詰める。
+  /// 白夜・極夜など一日中跨がない場合は該当する方が nil になる
+  static func sunTimes(latitude: Double, longitude: Double, date: Date) -> SunTimes {
+    let calendar = Calendar.current
+    let dayStart = calendar.startOfDay(for: date)
+    let stepMinutes = 10
+    let totalSteps = 24 * 60 / stepMinutes
+
+    var samples: [(time: Date, elevation: Double)] = []
+    samples.reserveCapacity(totalSteps + 1)
+    for i in 0...totalSteps {
+      guard let t = calendar.date(byAdding: .minute, value: i * stepMinutes, to: dayStart) else {
+        continue
+      }
+      let elevation = position(latitude: latitude, longitude: longitude, date: t).elevation
+      samples.append((t, elevation))
+    }
+
+    var sunrise: Date?
+    var sunset: Date?
+    for i in 1..<samples.count {
+      let prev = samples[i - 1]
+      let curr = samples[i]
+      if sunrise == nil, prev.elevation < sunriseSunsetElevation,
+        curr.elevation >= sunriseSunsetElevation
+      {
+        sunrise = refineCrossing(
+          latitude: latitude, longitude: longitude, from: prev.time, to: curr.time, rising: true)
+      }
+      if sunset == nil, prev.elevation >= sunriseSunsetElevation,
+        curr.elevation < sunriseSunsetElevation
+      {
+        sunset = refineCrossing(
+          latitude: latitude, longitude: longitude, from: prev.time, to: curr.time, rising: false)
+      }
+    }
+
+    return SunTimes(sunrise: sunrise, sunset: sunset)
+  }
+
+  private static func refineCrossing(
+    latitude: Double, longitude: Double, from start: Date, to end: Date, rising: Bool
+  ) -> Date {
+    var lo = start
+    var hi = end
+    for _ in 0..<12 {
+      let mid = lo.addingTimeInterval(hi.timeIntervalSince(lo) / 2)
+      let elevation = position(latitude: latitude, longitude: longitude, date: mid).elevation
+      let isBelowThreshold = elevation < sunriseSunsetElevation
+      if rising {
+        if isBelowThreshold { lo = mid } else { hi = mid }
+      } else {
+        if isBelowThreshold { hi = mid } else { lo = mid }
+      }
+    }
+    return lo.addingTimeInterval(hi.timeIntervalSince(lo) / 2)
+  }
+}
+
+struct SunTimes {
+  let sunrise: Date?
+  let sunset: Date?
 }
 
 extension Double {

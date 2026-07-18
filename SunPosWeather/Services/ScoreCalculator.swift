@@ -31,6 +31,18 @@ enum ScoreCalculator {
     )
   }
 
+  /// 指定した日（同じカレンダー日）の forecasts のみに絞った時系列スコア
+  static func scores(for spot: ShootingSpot, on day: Date) -> [TimeSlotScore] {
+    let cal = Calendar.current
+    let dayForecasts = spot.forecasts.filter { cal.isDate($0.time, inSameDayAs: day) }
+    return scores(for: spot, forecasts: dayForecasts)
+  }
+
+  /// 指定した日のベストスコア（forecasts が無ければ nil）
+  static func bestScore(for spot: ShootingSpot, on day: Date) -> TimeSlotScore? {
+    scores(for: spot, on: day).max { $0.totalScore < $1.totalScore }
+  }
+
   static func scores(for spot: ShootingSpot, forecasts: [HourlyForecast]) -> [TimeSlotScore] {
     forecasts.map { forecast in
       let solar = SolarCalculator.position(
