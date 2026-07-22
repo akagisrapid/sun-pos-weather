@@ -59,24 +59,52 @@ struct InteractiveSimulatorView: View {
     return Calendar.current.date(from: c) ?? Date()
   }
 
-  private var cloudCover: Int {
-    guard !spot.forecasts.isEmpty else { return 0 }
-    let nearest = spot.forecasts.min(by: {
-      abs($0.time.timeIntervalSince(currentDate)) < abs($1.time.timeIntervalSince(currentDate))
-    })
-    guard let f = nearest, abs(f.time.timeIntervalSince(currentDate)) < 3600 else { return 0 }
-    return f.cloudCover
+  private var dayStart: Date {
+    let year = Calendar.current.component(.year, from: Date())
+    var c = DateComponents()
+    c.year = year
+    c.month = selectedMonth
+    c.day = min(selectedDay, maxDayForMonth)
+    c.hour = 0
+    c.minute = 0
+    c.second = 0
+    return Calendar.current.date(from: c) ?? Date()
   }
 
-  private var score: TimeSlotScore {
-    ScoreCalculator.score(
+  private var dailyConditions: [SunCondition] {
+    (0..<96).compactMap { i in
+      guard let t = Calendar.current.date(byAdding: .minute, value: i * 15, to: dayStart) else {
+        return nil
+      }
+      let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: t)
+      return SunConditionCalculator.condition(
+        latitude: spot.latitude, longitude: spot.longitude,
+        date: t, cloudCover: nearest.cloudCover,
+        precipitationProbability: nearest.precipitationProbability
+      )
+    }
+  }
+
+  private var sunTimes: SunTimes {
+    SolarCalculator.sunTimes(latitude: spot.latitude, longitude: spot.longitude, date: dayStart)
+  }
+
+  private var goldenHourWindows: [DateInterval] {
+    SolarCalculator.goldenHourWindows(
+      latitude: spot.latitude, longitude: spot.longitude, date: dayStart)
+  }
+
+  private var condition: SunCondition {
+    let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
+    return SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude,
-      date: currentDate, cameraAzimuth: spot.cameraAzimuth, cloudCover: cloudCover
+      date: currentDate, cloudCover: nearest.cloudCover,
+      precipitationProbability: nearest.precipitationProbability
     )
   }
 
-  private var trainEndCoord: CLLocationCoordinate2D {
-    spotCoord.offset(bearing: spot.trainAzimuth, meters: 280)
+  private var subjectEndCoord: CLLocationCoordinate2D {
+    spotCoord.offset(bearing: spot.subjectAzimuth, meters: 280)
   }
   private var cameraEndCoord: CLLocationCoordinate2D {
     spotCoord.offset(bearing: spot.cameraAzimuth, meters: 220)
@@ -126,13 +154,15 @@ struct InteractiveSimulatorView: View {
         }
         .shadow(radius: 3)
       }
-      MapPolyline(coordinates: [spotCoord, trainEndCoord])
-        .stroke(.brown, lineWidth: 3)
+      if let axisLabel = spot.genre.subjectAxisLabel {
+        MapPolyline(coordinates: [spotCoord, subjectEndCoord])
+          .stroke(spot.genre.axisColor, lineWidth: 3)
+        Annotation("", coordinate: subjectEndCoord) {
+          DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
+        }
+      }
       MapPolyline(coordinates: [spotCoord, cameraEndCoord])
         .stroke(.teal, lineWidth: 3)
-      Annotation("", coordinate: trainEndCoord) {
-        DirectionLabel(text: "列車", color: .brown)
-      }
       Annotation("", coordinate: cameraEndCoord) {
         DirectionLabel(text: "カメラ", color: .teal)
       }
@@ -149,16 +179,16 @@ struct InteractiveSimulatorView: View {
 
   private var simulatorSection: some View {
     VStack(spacing: 12) {
-      ScoreSummaryBar(score: score)
+      SunConditionSummaryBar(condition: condition, forecastsAvailable: !spot.forecasts.isEmpty)
         .padding(.horizontal)
         .padding(.top, 14)
 
       SimulatorCanvas(
-        trainAzimuth: spot.trainAzimuth,
+        genre: spot.genre,
+        subjectAzimuth: spot.subjectAzimuth,
         cameraAzimuth: spot.cameraAzimuth,
-        sunAzimuth: score.sunAzimuth,
-        sunElevation: score.sunElevation,
-        totalScore: score.totalScore
+        sunAzimuth: condition.sunAzimuth,
+        sunElevation: condition.sunElevation
       )
       .aspectRatio(1, contentMode: .fit)
       .padding(.horizontal, 24)
@@ -198,6 +228,16 @@ struct InteractiveSimulatorView: View {
 
         Divider().padding(.leading)
 
+        // Daily cloud chart
+        DailyCloudChart(
+          conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
+          goldenHourWindows: goldenHourWindows
+        )
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+
+        Divider().padding(.leading)
+
         // Hour slider
         VStack(alignment: .leading, spacing: 6) {
           HStack {
@@ -218,18 +258,21 @@ struct InteractiveSimulatorView: View {
 
         Divider().padding(.leading)
 
-        // Cloud cover info
+        // Sunrise / sunset info
         HStack {
-          Label("雲量", systemImage: "cloud")
+          Label("日の出・日の入り", systemImage: "sunrise")
             .foregroundStyle(.secondary)
           Spacer()
-          if spot.forecasts.isEmpty {
-            Text("未取得")
+          if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
+            Text(
+              "\(sunrise.formatted(date: .omitted, time: .shortened)) / \(sunset.formatted(date: .omitted, time: .shortened))"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+          } else {
+            Text("なし")
               .foregroundStyle(.secondary)
               .font(.caption)
-          } else {
-            Text("\(cloudCover)%")
-              .foregroundStyle(.secondary)
           }
         }
         .padding(.horizontal)
@@ -249,50 +292,6 @@ struct InteractiveSimulatorView: View {
     let h = Int(selectedHour)
     let m = Int((selectedHour - Double(h)) * 60)
     return String(format: "%02d:%02d", h, m)
-  }
-}
-
-// MARK: - Score Summary Bar
-
-private struct ScoreSummaryBar: View {
-  let score: TimeSlotScore
-
-  private var scoreColor: Color {
-    switch score.totalScore {
-    case 0.7...: return .orange
-    case 0.4...: return .yellow
-    default: return .gray
-    }
-  }
-
-  var body: some View {
-    HStack(spacing: 0) {
-      scoreCell(label: "総合", value: score.totalScore, color: scoreColor)
-      Divider().frame(height: 36)
-      scoreCell(label: "光線", value: score.lightScore, color: .yellow)
-      Divider().frame(height: 36)
-      scoreCell(label: "雲量", value: score.cloudScore, color: .blue)
-      Divider().frame(height: 36)
-      VStack(spacing: 1) {
-        Text("仰角").font(.caption2).foregroundStyle(.secondary)
-        Text(String(format: "%.0f°", score.sunElevation))
-          .font(.system(.callout, design: .monospaced).bold())
-          .foregroundStyle(score.sunElevation < 0 ? .gray : .orange)
-      }
-      .frame(maxWidth: .infinity)
-    }
-    .padding(.vertical, 8)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-  }
-
-  private func scoreCell(label: String, value: Double, color: Color) -> some View {
-    VStack(spacing: 1) {
-      Text(label).font(.caption2).foregroundStyle(.secondary)
-      Text(String(format: "%.0f", value * 100))
-        .font(.system(.callout, design: .monospaced).bold())
-        .foregroundStyle(color)
-    }
-    .frame(maxWidth: .infinity)
   }
 }
 
