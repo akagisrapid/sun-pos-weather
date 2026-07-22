@@ -1,0 +1,121 @@
+import SwiftData
+import SwiftUI
+
+struct SpotListView: View {
+  @Environment(\.modelContext) private var modelContext
+  @Query(sort: \ShootingSpot.createdAt, order: .reverse) private var spots: [ShootingSpot]
+
+  @State private var isSyncing = false
+
+  private var rows: [(spot: ShootingSpot, condition: SunCondition)] {
+    let now = Date()
+    return spots.map { (spot: $0, condition: SunConditionCalculator.condition(for: $0, at: now)) }
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          ForEach(rows, id: \.spot.id) { row in
+            NavigationLink(destination: SpotDetailView(spot: row.spot)) {
+              SpotRow(spot: row.spot, condition: row.condition)
+            }
+          }
+          .onDelete(perform: deleteSpots)
+        }
+      }
+      .navigationTitle("撮影地点")
+      .toolbar {
+        ToolbarItem(placement: .navigationBarLeading) {
+          if isSyncing {
+            ProgressView()
+          }
+        }
+        ToolbarItem(placement: .navigationBarTrailing) {
+          EditButton()
+        }
+      }
+      .overlay {
+        if spots.isEmpty {
+          ContentUnavailableView(
+            "撮影地点がありません", systemImage: "mappin.slash",
+            description: Text("地図タブから地点を登録してください"))
+        }
+      }
+      .task { await sync(force: false) }
+      .refreshable { await sync(force: true) }
+    }
+  }
+
+  private func sync(force: Bool) async {
+    guard !spots.isEmpty else { return }
+    isSyncing = true
+    _ = await WeatherService.syncAll(spots: spots, context: modelContext, force: force)
+    isSyncing = false
+  }
+
+  private func deleteSpots(at offsets: IndexSet) {
+    for index in offsets {
+      modelContext.delete(rows[index].spot)
+    }
+  }
+}
+
+private struct SpotRow: View {
+  let spot: ShootingSpot
+  let condition: SunCondition
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: spot.genre.icon)
+        .font(.system(size: 16))
+        .foregroundStyle(.secondary)
+        .frame(width: 20)
+
+      VStack(alignment: .leading, spacing: 4) {
+        Text(spot.name)
+          .font(.headline)
+        Text(String(format: "%.4f, %.4f", spot.latitude, spot.longitude))
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+
+      Spacer()
+
+      SimulatorCanvas(
+        genre: spot.genre,
+        subjectAzimuth: spot.subjectAzimuth,
+        cameraAzimuth: spot.cameraAzimuth,
+        sunAzimuth: condition.sunAzimuth,
+        sunElevation: condition.sunElevation,
+        style: .compact
+      )
+      .frame(width: 36, height: 36)
+
+      if spot.forecasts.isEmpty {
+        Text("予報なし")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      } else {
+        VStack(alignment: .trailing, spacing: 2) {
+          Text(condition.elevationPhaseLabel)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+          HStack(spacing: 4) {
+            Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
+              .font(.caption2)
+            Text("\(condition.cloudCover)%")
+              .font(.caption2)
+          }
+          .foregroundStyle(.secondary)
+        }
+      }
+    }
+    .padding(.vertical, 2)
+  }
+}
+
+#Preview {
+  SpotListView()
+    .modelContainer(for: [ShootingSpot.self, HourlyForecast.self], inMemory: true)
+}

@@ -3,16 +3,31 @@ import SwiftUI
 
 struct SpotDirectionEditPanel: View {
   let spot: ShootingSpot
-  @Binding var trainAzimuth: Double
+  @Binding var subjectAzimuth: Double
   @Binding var cameraAzimuth: Double
 
   @Environment(\.modelContext) private var modelContext
   @Environment(\.dismiss) private var dismiss
 
   @State private var showDeleteConfirm = false
+  @State private var genre: SpotGenre
+  @State private var name: String
+
+  init(spot: ShootingSpot, subjectAzimuth: Binding<Double>, cameraAzimuth: Binding<Double>) {
+    self.spot = spot
+    self._subjectAzimuth = subjectAzimuth
+    self._cameraAzimuth = cameraAzimuth
+    self._genre = State(initialValue: spot.genre)
+    self._name = State(initialValue: spot.name)
+  }
+
+  private var trimmedName: String {
+    name.trimmingCharacters(in: .whitespaces)
+  }
 
   private var hasChanges: Bool {
-    trainAzimuth != spot.trainAzimuth || cameraAzimuth != spot.cameraAzimuth
+    subjectAzimuth != spot.subjectAzimuth || cameraAzimuth != spot.cameraAzimuth
+      || genre != spot.genre || (!trimmedName.isEmpty && trimmedName != spot.name)
   }
 
   var body: some View {
@@ -20,8 +35,9 @@ struct SpotDirectionEditPanel: View {
       // Header
       HStack {
         VStack(alignment: .leading, spacing: 2) {
-          Text(spot.name)
+          TextField("地点名", text: $name)
             .font(.headline)
+            .submitLabel(.done)
           Text(String(format: "%.5f, %.5f", spot.latitude, spot.longitude))
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -68,15 +84,28 @@ struct SpotDirectionEditPanel: View {
 
       Divider()
 
+      Picker("ジャンル", selection: $genre) {
+        ForEach(SpotGenre.allCases) { g in
+          Label(g.label, systemImage: g.icon).tag(g)
+        }
+      }
+      .pickerStyle(.segmented)
+      .padding(.horizontal)
+      .padding(.vertical, 12)
+
+      Divider()
+
       // Sliders
       VStack(spacing: 0) {
-        directionRow(
-          label: "列車進行方向",
-          systemImage: "tram",
-          color: .brown,
-          azimuth: $trainAzimuth
-        )
-        Divider().padding(.leading, 52)
+        if let axisLabel = genre.subjectAxisLabel {
+          directionRow(
+            label: axisLabel,
+            systemImage: genre.subjectAxisIcon,
+            color: genre.axisColor,
+            azimuth: $subjectAzimuth
+          )
+          Divider().padding(.leading, 52)
+        }
         directionRow(
           label: "カメラ向き",
           systemImage: "camera",
@@ -89,7 +118,9 @@ struct SpotDirectionEditPanel: View {
 
       // Legend + Save
       HStack(spacing: 16) {
-        legendItem(color: .brown, label: "列車")
+        if let axisLabel = genre.subjectAxisLabel {
+          legendItem(color: genre.axisColor, label: axisLabel)
+        }
         legendItem(color: .teal, label: "カメラ")
         Spacer()
         if hasChanges {
@@ -162,8 +193,12 @@ struct SpotDirectionEditPanel: View {
   }
 
   private func saveAndDismiss() {
-    spot.trainAzimuth = trainAzimuth
+    spot.subjectAzimuth = subjectAzimuth
     spot.cameraAzimuth = cameraAzimuth
+    spot.genre = genre
+    if !trimmedName.isEmpty {
+      spot.name = trimmedName
+    }
     try? modelContext.save()
     dismiss()
   }

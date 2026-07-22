@@ -1,0 +1,52 @@
+import SwiftUI
+
+struct ConditionRowView: View {
+  let spot: ShootingSpot
+  let condition: SunCondition
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Text(condition.time.formatted(date: .omitted, time: .shortened))
+        .font(.system(.body, design: .monospaced))
+        .frame(width: 56, alignment: .leading)
+
+      SimulatorCanvas(
+        genre: spot.genre,
+        subjectAzimuth: spot.subjectAzimuth,
+        cameraAzimuth: spot.cameraAzimuth,
+        sunAzimuth: condition.sunAzimuth,
+        sunElevation: condition.sunElevation,
+        style: .compact
+      )
+      .frame(width: 40, height: 40)
+
+      VStack(alignment: .leading, spacing: 1) {
+        Text(condition.elevationPhaseLabel)
+          .font(.caption)
+        Text(String(format: "仰角 %.0f°", condition.sunElevation))
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+      }
+
+      Spacer()
+
+      VStack(alignment: .trailing, spacing: 2) {
+        HStack(spacing: 4) {
+          Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
+            .font(.caption2)
+          Text("\(condition.cloudCover)%")
+            .font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        if condition.precipitationProbability >= 30 {
+          HStack(spacing: 4) {
+            Image(systemName: "umbrella").font(.caption2)
+            Text("\(condition.precipitationProbability)%").font(.caption2)
+          }
+          .foregroundStyle(.indigo)
+        }
+      }
+    }
+    .padding(.vertical, 2)
+  }
+}

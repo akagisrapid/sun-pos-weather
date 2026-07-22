@@ -2,93 +2,80 @@ import SwiftUI
 
 struct LightSimulatorView: View {
   let spot: ShootingSpot
-  let score: TimeSlotScore
+  let condition: SunCondition
 
   var body: some View {
     NavigationStack {
       VStack(spacing: 16) {
-        // Header scores
-        ScoreSummaryRow(score: score)
+        SunConditionSummaryBar(condition: condition, forecastsAvailable: !spot.forecasts.isEmpty)
           .padding(.horizontal)
 
         // Simulator diagram
         SimulatorCanvas(
-          trainAzimuth: spot.trainAzimuth,
+          genre: spot.genre,
+          subjectAzimuth: spot.subjectAzimuth,
           cameraAzimuth: spot.cameraAzimuth,
-          sunAzimuth: score.sunAzimuth,
-          sunElevation: score.sunElevation,
-          totalScore: score.totalScore
+          sunAzimuth: condition.sunAzimuth,
+          sunElevation: condition.sunElevation
         )
         .aspectRatio(1, contentMode: .fit)
         .padding(.horizontal)
 
         // Legend
-        LegendView()
+        LegendView(genre: spot.genre)
           .padding(.horizontal)
 
         Spacer()
       }
       .padding(.top)
-      .navigationTitle(score.time.formatted(date: .omitted, time: .shortened))
+      .navigationTitle(condition.time.formatted(date: .omitted, time: .shortened))
       .navigationBarTitleDisplayMode(.inline)
     }
-  }
-}
-
-// MARK: - Score Summary
-
-private struct ScoreSummaryRow: View {
-  let score: TimeSlotScore
-
-  var body: some View {
-    HStack(spacing: 0) {
-      ScoreCell(label: "総合", value: score.totalScore, color: .orange)
-      Divider().frame(height: 40)
-      ScoreCell(label: "光線", value: score.lightScore, color: .yellow)
-      Divider().frame(height: 40)
-      ScoreCell(label: "雲量", value: score.cloudScore, color: .blue)
-    }
-    .padding(12)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-  }
-}
-
-private struct ScoreCell: View {
-  let label: String
-  let value: Double
-  let color: Color
-
-  var body: some View {
-    VStack(spacing: 2) {
-      Text(label).font(.caption).foregroundStyle(.secondary)
-      Text(String(format: "%.0f", value * 100))
-        .font(.system(.title2, design: .monospaced).bold())
-        .foregroundStyle(color)
-    }
-    .frame(maxWidth: .infinity)
   }
 }
 
 // MARK: - Simulator Canvas
 
 struct SimulatorCanvas: View {
-  let trainAzimuth: Double
+  enum Style {
+    case full
+    case compact
+  }
+
+  let genre: SpotGenre
+  let subjectAzimuth: Double?
   let cameraAzimuth: Double
   let sunAzimuth: Double
   let sunElevation: Double
-  let totalScore: Double
+  var style: Style = .full
+
+  init(
+    genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double,
+    sunAzimuth: Double, sunElevation: Double, style: Style = .full
+  ) {
+    self.genre = genre
+    self.subjectAzimuth = subjectAzimuth
+    self.cameraAzimuth = cameraAzimuth
+    self.sunAzimuth = sunAzimuth
+    self.sunElevation = sunElevation
+    self.style = style
+  }
 
   var body: some View {
     Canvas { ctx, size in
       let center = CGPoint(x: size.width / 2, y: size.height / 2)
-      let radius = min(size.width, size.height) / 2 - 20
+      let radius = min(size.width, size.height) / 2 - (style == .full ? 20 : 6)
 
       drawCompassRose(ctx: ctx, center: center, radius: radius)
-      drawTrackLine(ctx: ctx, center: center, radius: radius)
+      if let subjectAzimuth {
+        drawSubjectAxisLine(ctx: ctx, center: center, radius: radius, azimuth: subjectAzimuth)
+      }
       drawSunRay(ctx: ctx, center: center, radius: radius)
       drawSunIcon(ctx: ctx, center: center, radius: radius)
       drawCameraIcon(ctx: ctx, center: center)
-      drawElevationArc(ctx: ctx, size: size, elevation: sunElevation)
+      if style == .full {
+        drawElevationArc(ctx: ctx, size: size, elevation: sunElevation)
+      }
     }
   }
 
@@ -102,6 +89,7 @@ struct SimulatorCanvas: View {
     ctx.fill(circle, with: .color(.gray.opacity(0.08)))
     ctx.stroke(circle, with: .color(.gray.opacity(0.3)), lineWidth: 1)
 
+    guard style == .full else { return }
     // Cardinal direction ticks and labels
     let cardinals: [(String, Double)] = [("N", 0), ("E", 90), ("S", 180), ("W", 270)]
     for (label, deg) in cardinals {
@@ -115,10 +103,13 @@ struct SimulatorCanvas: View {
     }
   }
 
-  // Train track line
-  private func drawTrackLine(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
-    let a1 = (trainAzimuth - 90).toRadians
-    let a2 = (trainAzimuth + 90).toRadians
+  // Subject axis line (train track / runway / other)
+  private func drawSubjectAxisLine(
+    ctx: GraphicsContext, center: CGPoint, radius: CGFloat, azimuth: Double
+  ) {
+    let color = genre.axisColor
+    let a1 = (azimuth - 90).toRadians
+    let a2 = (azimuth + 90).toRadians
     let p1 = CGPoint(x: center.x + radius * cos(a1), y: center.y + radius * sin(a1))
     let p2 = CGPoint(x: center.x + radius * cos(a2), y: center.y + radius * sin(a2))
 
@@ -126,15 +117,16 @@ struct SimulatorCanvas: View {
     path.move(to: p1)
     path.addLine(to: p2)
     ctx.stroke(
-      path, with: .color(.brown.opacity(0.8)),
+      path, with: .color(color.opacity(0.8)),
       style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [8, 4]))
 
-    // Arrow indicating train direction
-    let arrowAngle = (trainAzimuth - 90).toRadians
+    guard genre.showsDirectionArrow else { return }
+    // Arrow indicating subject direction
+    let arrowAngle = (azimuth - 90).toRadians
     let arrowTip = CGPoint(
       x: center.x + (radius - 10) * cos(arrowAngle),
       y: center.y + (radius - 10) * sin(arrowAngle))
-    drawArrowhead(ctx: ctx, at: arrowTip, angle: arrowAngle, size: 10, color: .brown)
+    drawArrowhead(ctx: ctx, at: arrowTip, angle: arrowAngle, size: 10, color: color)
   }
 
   // Sun ray from circle edge to center
@@ -243,9 +235,13 @@ struct SimulatorCanvas: View {
 // MARK: - Legend
 
 private struct LegendView: View {
+  let genre: SpotGenre
+
   var body: some View {
     HStack(spacing: 16) {
-      LegendItem(color: .brown, label: "列車軌道")
+      if let axisLabel = genre.subjectAxisLabel {
+        LegendItem(color: genre.axisColor, label: axisLabel)
+      }
       LegendItem(color: .teal, label: "カメラ")
       LegendItem(color: .yellow, label: "太陽・光線")
     }
