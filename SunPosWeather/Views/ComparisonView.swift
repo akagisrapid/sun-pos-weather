@@ -58,8 +58,8 @@ struct ComparisonView: View {
       .task { await sync(force: false) }
       .refreshable { await sync(force: true) }
       .sheet(item: $selectedRow) { row in
-        LightSimulatorView(spot: row.spot, condition: row.condition)
-          .presentationDetents([.medium, .large])
+        TrainLight3DSimulatorView(spot: row.spot, condition: row.condition)
+          .presentationDetents([.large])
       }
     }
   }

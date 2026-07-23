@@ -3,6 +3,7 @@ import SwiftUI
 struct ConditionRowView: View {
   let spot: ShootingSpot
   let condition: SunCondition
+  var onSimulate: () -> Void
 
   var body: some View {
     HStack(spacing: 12) {
@@ -46,6 +47,14 @@ struct ConditionRowView: View {
           .foregroundStyle(.indigo)
         }
       }
+
+      Button(action: onSimulate) {
+        Image(systemName: "cube.transparent")
+          .font(.body)
+          .foregroundStyle(.orange)
+          .padding(.leading, 4)
+      }
+      .buttonStyle(.plain)
     }
     .padding(.vertical, 2)
   }

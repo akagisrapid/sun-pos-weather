@@ -1,39 +1,5 @@
 import SwiftUI
 
-struct LightSimulatorView: View {
-  let spot: ShootingSpot
-  let condition: SunCondition
-
-  var body: some View {
-    NavigationStack {
-      VStack(spacing: 16) {
-        SunConditionSummaryBar(condition: condition, forecastsAvailable: !spot.forecasts.isEmpty)
-          .padding(.horizontal)
-
-        // Simulator diagram
-        SimulatorCanvas(
-          genre: spot.genre,
-          subjectAzimuth: spot.subjectAzimuth,
-          cameraAzimuth: spot.cameraAzimuth,
-          sunAzimuth: condition.sunAzimuth,
-          sunElevation: condition.sunElevation
-        )
-        .aspectRatio(1, contentMode: .fit)
-        .padding(.horizontal)
-
-        // Legend
-        LegendView(genre: spot.genre)
-          .padding(.horizontal)
-
-        Spacer()
-      }
-      .padding(.top)
-      .navigationTitle(condition.time.formatted(date: .omitted, time: .shortened))
-      .navigationBarTitleDisplayMode(.inline)
-    }
-  }
-}
-
 // MARK: - Simulator Canvas
 
 struct SimulatorCanvas: View {
