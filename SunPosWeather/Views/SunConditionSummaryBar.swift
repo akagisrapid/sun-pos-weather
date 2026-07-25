@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 太陽仰角・光線フェーズ・雲量を数値スコア化せずに並べる共有インフォバー
-/// LightSimulatorView / InteractiveSimulatorView から利用
+/// InteractiveSimulatorView から利用
 struct SunConditionSummaryBar: View {
   let condition: SunCondition
   let forecastsAvailable: Bool

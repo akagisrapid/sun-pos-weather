@@ -62,9 +62,8 @@ struct SpotDetailView: View {
       if !filteredConditions.isEmpty {
         Section {
           ForEach(filteredConditions) { condition in
-            ConditionRowView(spot: spot, condition: condition)
-              .contentShape(Rectangle())
-              .onTapGesture { selectedCondition = condition }
+            ConditionRowView(
+              spot: spot, condition: condition, onSimulate: { selectedCondition = condition })
           }
         } header: {
           Text(selectedDate.formatted(date: .long, time: .omitted))
@@ -86,8 +85,8 @@ struct SpotDetailView: View {
       }
     }
     .sheet(item: $selectedCondition) { condition in
-      LightSimulatorView(spot: spot, condition: condition)
-        .presentationDetents([.medium, .large])
+      TrainLight3DSimulatorView(spot: spot, condition: condition)
+        .presentationDetents([.large])
     }
   }
 

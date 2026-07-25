@@ -11,10 +11,14 @@ struct SpotConditionCard: View {
   @Binding var hour: Double
   let onEdit: (ShootingSpot) -> Void
   let onSave: (CLLocationCoordinate2D) -> Void
+  let onDelete: (ShootingSpot) -> Void
   let onClose: () -> Void
+  let onSimulate: (ShootingSpot, SunCondition) -> Void
 
   @Environment(\.modelContext) private var modelContext
   @State private var isLoading = false
+  @State private var showDatePicker = false
+  @State private var showDeleteConfirm = false
 
   private var dateTime: Date {
     let cal = Calendar.current
@@ -52,14 +56,34 @@ struct SpotConditionCard: View {
     return String(format: "%02d:%02d", h, m)
   }
 
+  /// 年を含めない「7月23日(木)」形式の日付ラベル。
+  /// 撮影地点の天気予報は当日から7日先までしか扱わないため、年をまたぐ選択自体が発生しない前提
+  private var dayLabel: String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "ja_JP")
+    formatter.dateFormat = "M月d日(E)"
+    return formatter.string(from: day)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       header
 
       HStack {
-        DatePicker("日付", selection: $day, displayedComponents: .date)
-          .labelsHidden()
-          .datePickerStyle(.compact)
+        Button {
+          showDatePicker = true
+        } label: {
+          Label(dayLabel, systemImage: "calendar")
+            .font(.subheadline)
+        }
+        .popover(isPresented: $showDatePicker) {
+          DatePicker("日付", selection: $day, displayedComponents: .date)
+            .datePickerStyle(.graphical)
+            .environment(\.locale, Locale(identifier: "ja_JP"))
+            .frame(minWidth: 320, minHeight: 360)
+            .padding()
+            .presentationCompactAdaptation(.popover)
+        }
         Spacer()
         Text(timeString)
           .font(.system(.body, design: .monospaced))
@@ -76,6 +100,15 @@ struct SpotConditionCard: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
+        .tint(.orange)
+
+        Button {
+          onSimulate(spot, condition)
+        } label: {
+          Label("シミュレート", systemImage: "cube.transparent")
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
         .tint(.orange)
       }
     }
@@ -121,14 +154,31 @@ struct SpotConditionCard: View {
             .font(.title3)
             .foregroundStyle(.secondary)
         }
+
+        Button {
+          showDeleteConfirm = true
+        } label: {
+          Image(systemName: "trash.circle.fill")
+            .font(.title3)
+            .foregroundStyle(.red)
+        }
+        .confirmationDialog(
+          "「\(spot.name)」を削除しますか？", isPresented: $showDeleteConfirm, titleVisibility: .visible
+        ) {
+          Button("削除", role: .destructive) {
+            onDelete(spot)
+          }
+        }
       case .coordinate(let coord):
         Button {
           onSave(coord)
         } label: {
-          Image(systemName: "square.and.arrow.down.fill")
-            .font(.title3)
-            .foregroundStyle(.orange)
+          Label("保存", systemImage: "square.and.arrow.down.fill")
+            .font(.subheadline.weight(.semibold))
         }
+        .buttonStyle(.borderedProminent)
+        .tint(.orange)
+        .controlSize(.small)
       }
 
       Button(action: onClose) {

@@ -35,6 +35,13 @@ struct SpotMapView: View {
   @State private var editingSpot: ShootingSpot?
   @State private var editSubjectAzimuth: Double = 0
   @State private var editCameraAzimuth: Double = 0
+  @State private var simulate3DTarget: Simulate3DTarget?
+
+  private struct Simulate3DTarget: Identifiable {
+    let id = UUID()
+    let spot: ShootingSpot
+    let condition: SunCondition
+  }
 
   private var previewDateTime: Date {
     let cal = Calendar.current
@@ -61,7 +68,6 @@ struct SpotMapView: View {
               let isEditing = editingSpot?.id == spot.id
               let genre = spot.genre
               let subjectAz = isEditing ? editSubjectAzimuth : spot.subjectAzimuth
-              let cameraAz = isEditing ? editCameraAzimuth : spot.cameraAzimuth
               let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
 
               if genre.subjectAxisLabel != nil {
@@ -81,18 +87,6 @@ struct SpotMapView: View {
                   .rotationEffect(.degrees(genre.showsDirectionArrow ? subjectAz : 0))
                   .shadow(radius: 1)
                 }
-              }
-              MapPolyline(coordinates: [coord, coord.offset(bearing: cameraAz, meters: 240)])
-                .stroke(
-                  Color.teal.opacity(isHighlighted ? 1.0 : 0.65), lineWidth: isHighlighted ? 3 : 2)
-
-              Annotation("", coordinate: coord.offset(bearing: cameraAz, meters: 240)) {
-                Image(systemName: "camera.fill")
-                  .font(.system(size: 11, weight: .bold))
-                  .foregroundStyle(.white)
-                  .padding(5)
-                  .background(Color.teal.opacity(isHighlighted ? 1.0 : 0.65), in: Circle())
-                  .shadow(radius: 1)
               }
 
               Annotation(spot.name, coordinate: coord) {
@@ -167,7 +161,11 @@ struct SpotMapView: View {
               editingSpot = spot
             },
             onSave: { coordinate in quickSave(at: coordinate) },
-            onClose: { self.preview = nil }
+            onDelete: { spot in deleteSpot(spot) },
+            onClose: { self.preview = nil },
+            onSimulate: { spot, condition in
+              simulate3DTarget = Simulate3DTarget(spot: spot, condition: condition)
+            }
           )
           .padding(.horizontal)
           .padding(.bottom, 8)
@@ -212,6 +210,10 @@ struct SpotMapView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(.regularMaterial)
       }
+      .sheet(item: $simulate3DTarget) { target in
+        TrainLight3DSimulatorView(spot: target.spot, condition: target.condition)
+          .presentationDetents([.large])
+      }
     }
   }
 
@@ -222,6 +224,12 @@ struct SpotMapView: View {
     cameraPosition = .region(
       MKCoordinateRegion(center: coord, latitudinalMeters: 700, longitudinalMeters: 700)
     )
+  }
+
+  private func deleteSpot(_ spot: ShootingSpot) {
+    modelContext.delete(spot)
+    try? modelContext.save()
+    preview = nil
   }
 
   private func quickSave(at coordinate: CLLocationCoordinate2D) {

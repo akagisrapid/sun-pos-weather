@@ -106,9 +106,6 @@ struct InteractiveSimulatorView: View {
   private var subjectEndCoord: CLLocationCoordinate2D {
     spotCoord.offset(bearing: spot.subjectAzimuth, meters: 280)
   }
-  private var cameraEndCoord: CLLocationCoordinate2D {
-    spotCoord.offset(bearing: spot.cameraAzimuth, meters: 220)
-  }
 
   // MARK: - Body
 
@@ -117,8 +114,8 @@ struct InteractiveSimulatorView: View {
       ScrollView {
         VStack(spacing: 0) {
           mapSection
-          simulatorSection
           controlsSection
+          simulatorSection
         }
       }
       .navigationBarTitleDisplayMode(.inline)
@@ -160,11 +157,6 @@ struct InteractiveSimulatorView: View {
         Annotation("", coordinate: subjectEndCoord) {
           DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
         }
-      }
-      MapPolyline(coordinates: [spotCoord, cameraEndCoord])
-        .stroke(.teal, lineWidth: 3)
-      Annotation("", coordinate: cameraEndCoord) {
-        DirectionLabel(text: "カメラ", color: .teal)
       }
     }
     .mapStyle(.standard(elevation: .realistic))
