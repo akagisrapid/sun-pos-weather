@@ -35,14 +35,14 @@ struct ConditionRowView: View {
         HStack(spacing: 4) {
           Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
             .font(.caption2)
-          Text("\(condition.cloudCover)%")
+          Text(condition.cloudCover.map { "\($0)%" } ?? "予報なし")
             .font(.caption2)
         }
         .foregroundStyle(.secondary)
-        if condition.precipitationProbability >= 30 {
+        if let precipitation = condition.precipitationProbability, precipitation >= 30 {
           HStack(spacing: 4) {
             Image(systemName: "umbrella").font(.caption2)
-            Text("\(condition.precipitationProbability)%").font(.caption2)
+            Text("\(precipitation)%").font(.caption2)
           }
           .foregroundStyle(.indigo)
         }

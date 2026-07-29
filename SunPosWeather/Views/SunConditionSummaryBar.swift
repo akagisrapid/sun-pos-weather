@@ -1,33 +1,32 @@
 import SwiftUI
 
 /// 太陽仰角・光線フェーズ・雲量を数値スコア化せずに並べる共有インフォバー
-/// InteractiveSimulatorView から利用
+/// InteractiveSimulatorView / SpotConditionCard から利用
 struct SunConditionSummaryBar: View {
   let condition: SunCondition
-  let forecastsAvailable: Bool
 
   var body: some View {
     HStack(spacing: 0) {
       cell(
-        icon: condition.sunElevation < 0 ? "moon.stars" : "sun.max",
-        iconColor: condition.sunElevation < 0 ? .gray : .orange,
+        icon: condition.isBelowHorizon ? "sun.horizon" : "sun.max",
+        iconColor: condition.isBelowHorizon ? .indigo : .orange,
         label: condition.elevationPhaseLabel,
         value: String(format: "%.0f°", condition.sunElevation)
       )
       Divider().frame(height: 40)
       cell(
         icon: SunConditionCalculator.cloudIcon(condition.cloudCover),
-        iconColor: .blue,
-        label: forecastsAvailable ? SunConditionCalculator.cloudLabel(condition.cloudCover) : "未取得",
-        value: forecastsAvailable ? "\(condition.cloudCover)%" : "-"
+        iconColor: condition.cloudCover == nil ? .secondary : .blue,
+        label: SunConditionCalculator.cloudLabel(condition.cloudCover),
+        value: condition.cloudCover.map { "\($0)%" } ?? "—"
       )
-      if forecastsAvailable, condition.precipitationProbability >= 30 {
+      if let precipitation = condition.precipitationProbability, precipitation >= 30 {
         Divider().frame(height: 40)
         cell(
           icon: "umbrella",
           iconColor: .indigo,
           label: "降水確率",
-          value: "\(condition.precipitationProbability)%"
+          value: "\(precipitation)%"
         )
       }
     }

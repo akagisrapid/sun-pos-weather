@@ -92,23 +92,17 @@ private struct SpotRow: View {
       )
       .frame(width: 36, height: 36)
 
-      if spot.forecasts.isEmpty {
-        Text("予報なし")
-          .font(.caption)
+      VStack(alignment: .trailing, spacing: 2) {
+        Text(condition.elevationPhaseLabel)
+          .font(.caption2)
           .foregroundStyle(.secondary)
-      } else {
-        VStack(alignment: .trailing, spacing: 2) {
-          Text(condition.elevationPhaseLabel)
+        HStack(spacing: 4) {
+          Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
             .font(.caption2)
-            .foregroundStyle(.secondary)
-          HStack(spacing: 4) {
-            Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
-              .font(.caption2)
-            Text("\(condition.cloudCover)%")
-              .font(.caption2)
-          }
-          .foregroundStyle(.secondary)
+          Text(condition.cloudCover.map { "\($0)%" } ?? "予報なし")
+            .font(.caption2)
         }
+        .foregroundStyle(.secondary)
       }
     }
     .padding(.vertical, 2)

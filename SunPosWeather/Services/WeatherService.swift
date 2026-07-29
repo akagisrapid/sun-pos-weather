@@ -3,13 +3,18 @@ import Foundation
 import SwiftData
 import WeatherKit
 
+/// SwiftData に保存せずに扱う予報の一点。地図プレビューのような「まだ地点ではない座標」で使う
+struct ForecastSample: ForecastPoint {
+  let time: Date
+  let cloudCover: Int
+  let precipitationProbability: Int
+}
+
 enum WeatherService {
   static let cacheInterval: TimeInterval = 3600
   private static let maxConcurrentFetches = 3
 
-  static func fetch(latitude: Double, longitude: Double) async throws -> [(
-    time: Date, cloudCover: Int, precipitationProbability: Int
-  )] {
+  static func fetch(latitude: Double, longitude: Double) async throws -> [ForecastSample] {
     let location = CLLocation(latitude: latitude, longitude: longitude)
     let now = Date()
     let hourly = try await WeatherKit.WeatherService.shared.weather(
@@ -18,12 +23,37 @@ enum WeatherService {
         startDate: now, endDate: Calendar.current.date(byAdding: .day, value: 7, to: now)!))
 
     return hourly.forecast.map { hour in
-      (
+      ForecastSample(
         time: hour.date,
         cloudCover: Int((hour.cloudCover * 100).rounded()),
         precipitationProbability: Int((hour.precipitationChance * 100).rounded())
       )
     }
+  }
+
+  /// 未登録座標（地図タップのプレビュー）用の取得。SwiftData には一切書かない。
+  /// 地図を連続タップしても API を叩き続けないよう、約 1km メッシュに丸めたキーで
+  /// cacheInterval の間だけメモリに保持する
+  @MainActor private static var previewCache:
+    [String: (fetchedAt: Date, samples: [ForecastSample])] = [:]
+  private static let previewCacheLimit = 32
+
+  @MainActor
+  static func previewForecast(latitude: Double, longitude: Double) async throws -> [ForecastSample]
+  {
+    let key = String(format: "%.2f,%.2f", latitude, longitude)
+    if let cached = previewCache[key], Date().timeIntervalSince(cached.fetchedAt) < cacheInterval {
+      return cached.samples
+    }
+
+    let samples = try await fetch(latitude: latitude, longitude: longitude)
+    if previewCache.count >= previewCacheLimit,
+      let oldest = previewCache.min(by: { $0.value.fetchedAt < $1.value.fetchedAt })?.key
+    {
+      previewCache.removeValue(forKey: oldest)
+    }
+    previewCache[key] = (Date(), samples)
+    return samples
   }
 
   /// 進行中の取得を地点単位で防ぐガード（一覧の自動取得と詳細画面の手動取得の競合を防止）
@@ -67,9 +97,7 @@ enum WeatherService {
     var errors: [UUID: Error] = [:]
     var index = 0
 
-    await withTaskGroup(
-      of: (UUID, Result<[(time: Date, cloudCover: Int, precipitationProbability: Int)], Error>).self
-    ) { group in
+    await withTaskGroup(of: (UUID, Result<[ForecastSample], Error>).self) { group in
       func addNext() {
         guard index < targets.count else { return }
         let spot = targets[index]
