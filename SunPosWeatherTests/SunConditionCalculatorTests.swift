@@ -48,11 +48,13 @@ struct SunConditionCalculatorTests {
     spot.forecasts.append(forecast)
 
     let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: day)
-    #expect(nearest.cloudCover == 42)
-    #expect(nearest.precipitationProbability == 15)
+    #expect(nearest?.cloudCover == 42)
+    #expect(nearest?.precipitationProbability == 15)
   }
 
-  @Test func nearestForecastBeyondToleranceFallsBackToZero() {
+  /// tolerance を超えて離れた予報しか無い場合は nil を返す。
+  /// 0 を返すと呼び出し側が「雲量 0%（快晴）」と表示してしまうため
+  @Test func nearestForecastBeyondToleranceReturnsNil() {
     let spot = makeSpot()
     let (cal, day) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
     let farTime = cal.date(byAdding: .hour, value: 5, to: day)!
@@ -60,14 +62,67 @@ struct SunConditionCalculatorTests {
     forecast.spot = spot
     spot.forecasts.append(forecast)
 
-    let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: day)
-    #expect(nearest.cloudCover == 0)
-    #expect(nearest.precipitationProbability == 0)
+    #expect(SunConditionCalculator.nearestForecast(in: spot.forecasts, at: day) == nil)
   }
 
-  @Test func conditionForNoForecastsHasZeroCloudCover() {
+  /// 地図プレビュー（未登録座標）は SwiftData に保存しない `ForecastSample` を渡すため、
+  /// 永続化済みの予報と同じ最近傍判定が効くことを確認する
+  @Test func nearestForecastWorksWithUnsavedSamples() {
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
+    let samples = [
+      ForecastSample(
+        time: cal.date(byAdding: .hour, value: -3, to: day)!, cloudCover: 10,
+        precipitationProbability: 0),
+      ForecastSample(
+        time: cal.date(byAdding: .minute, value: 20, to: day)!, cloudCover: 65,
+        precipitationProbability: 40),
+    ]
+
+    let nearest = SunConditionCalculator.nearestForecast(in: samples, at: day)
+    #expect(nearest?.cloudCover == 65)
+    #expect(nearest?.precipitationProbability == 40)
+    #expect(SunConditionCalculator.nearestForecast(in: [ForecastSample](), at: day) == nil)
+  }
+
+  @Test func conditionForNoForecastsHasNilCloudCover() {
     let spot = makeSpot()
     let condition = SunConditionCalculator.condition(for: spot, at: Date())
-    #expect(condition.cloudCover == 0)
+    #expect(condition.cloudCover == nil)
+    #expect(condition.precipitationProbability == nil)
+  }
+
+  @Test func cloudLabelAndIconDistinguishMissingForecastFromClearSky() {
+    #expect(SunConditionCalculator.cloudLabel(0) == "快晴")
+    #expect(SunConditionCalculator.cloudLabel(nil) == "予報なし")
+    #expect(SunConditionCalculator.cloudIcon(0) == "sun.max")
+    #expect(SunConditionCalculator.cloudIcon(nil) == "questionmark.circle")
+  }
+
+  /// 薄明は太陽が地平線より「下」にある時間帯を指す。
+  /// 0〜5° を「薄明」と呼んでいた旧実装の取り違えに対する回帰テスト
+  @Test func elevationPhaseLabelFollowsAstronomicalTwilightDefinition() {
+    #expect(phaseLabel(forElevation: -25) == "夜")
+    #expect(phaseLabel(forElevation: -15) == "天文薄明")
+    #expect(phaseLabel(forElevation: -9) == "航海薄明")
+    #expect(phaseLabel(forElevation: -3) == "ブルーアワー")
+    #expect(phaseLabel(forElevation: 2) == "日の出入り前後")
+    #expect(phaseLabel(forElevation: 12) == "ゴールデンタイム")
+    #expect(phaseLabel(forElevation: 30) == "日中")
+    #expect(phaseLabel(forElevation: 60) == "高い太陽")
+  }
+
+  @Test func isBelowHorizonMatchesSignOfElevation() {
+    #expect(makeCondition(elevation: -0.5).isBelowHorizon)
+    #expect(!makeCondition(elevation: 0.5).isBelowHorizon)
+  }
+
+  private func phaseLabel(forElevation elevation: Double) -> String {
+    makeCondition(elevation: elevation).elevationPhaseLabel
+  }
+
+  private func makeCondition(elevation: Double) -> SunCondition {
+    SunCondition(
+      time: Date(), sunAzimuth: 180, sunElevation: elevation,
+      cloudCover: nil, precipitationProbability: nil)
   }
 }

@@ -117,8 +117,9 @@ struct SimulatorCanvas: View {
   private func drawSunIcon(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
     let angle = (sunAzimuth - 90).toRadians
     let sunPt = CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
-    let iconName = sunElevation <= 0 ? "moon" : "sun.max.fill"
-    let iconColor: Color = sunElevation <= 0 ? .gray : (sunElevation < 20 ? .orange : .yellow)
+    // 地平線下でも示しているのは太陽の方位。月は計算していないため月アイコンは使わない
+    let iconName = sunElevation <= 0 ? "sun.horizon.fill" : "sun.max.fill"
+    let iconColor: Color = sunElevation <= 0 ? .indigo : (sunElevation < 20 ? .orange : .yellow)
     ctx.draw(
       Text(Image(systemName: iconName)).font(.system(size: 20)).foregroundColor(iconColor),
       at: sunPt

@@ -7,7 +7,9 @@ import SwiftUI
 /// 選択した時刻の太陽条件下で、列車にどう光が当たるかを3Dで確認する画面。
 /// まず地図上で列車の進行方向を指定し、「シミュレート」を押すと3D画面に進む2段階構成。
 /// 3D画面内でも時刻を変更しながら光の当たり方を確認できる。
-/// 指定した進行方向は「シミュレート」実行時に spot へ自動保存され、次回開いたときも引き継がれる。
+///
+/// ここで指定した進行方向は **地点には自動保存しない**。「上りだったらどう光るか」を試す操作で
+/// 現地で実測した登録値が壊れないよう、保存は3D画面の明示ボタン（「この向きを地点に保存」）に分離してある。
 struct TrainLight3DSimulatorView: View {
   let spot: ShootingSpot
   let condition: SunCondition
@@ -48,7 +50,7 @@ struct TrainLight3DSimulatorView: View {
     let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
     return SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude, date: currentDate,
-      cloudCover: nearest.cloudCover, precipitationProbability: nearest.precipitationProbability
+      cloudCover: nearest?.cloudCover, precipitationProbability: nearest?.precipitationProbability
     )
   }
 
@@ -56,6 +58,11 @@ struct TrainLight3DSimulatorView: View {
     let h = Int(selectedHour)
     let m = Int((selectedHour - Double(h)) * 60)
     return String(format: "%02d:%02d", h, m)
+  }
+
+  /// シミュレーション中の向きが、地点に登録された向きと違うか
+  private var hasUnsavedDirection: Bool {
+    abs(simulatedSubjectAzimuth - spot.subjectAzimuth) >= 0.5
   }
 
   var body: some View {
@@ -102,8 +109,6 @@ struct TrainLight3DSimulatorView: View {
         .padding(.horizontal)
 
       Button {
-        spot.subjectAzimuth = simulatedSubjectAzimuth
-        try? modelContext.save()
         isSimulating = true
       } label: {
         Label("この向きでシミュレート", systemImage: "cube.transparent")
@@ -124,7 +129,8 @@ struct TrainLight3DSimulatorView: View {
         subjectAzimuth: simulatedSubjectAzimuth,
         sunAzimuth: currentCondition.sunAzimuth,
         sunElevation: currentCondition.sunElevation,
-        cloudCover: currentCondition.cloudCover
+        // 予報が無い時刻は雲による減光を仮定しない（光量表現のみに使う値なので 0 で代替する）
+        cloudCover: currentCondition.cloudCover ?? 0
       )
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(.black.gradient)
@@ -139,6 +145,17 @@ struct TrainLight3DSimulatorView: View {
           .font(.subheadline)
 
           Spacer()
+
+          // 登録値と違う向きで試している間だけ、明示的な保存手段を出す
+          if hasUnsavedDirection {
+            Button {
+              spot.subjectAzimuth = simulatedSubjectAzimuth
+              try? modelContext.save()
+            } label: {
+              Label("この向きを地点に保存", systemImage: "square.and.arrow.down")
+            }
+            .font(.subheadline)
+          }
         }
 
         HStack {

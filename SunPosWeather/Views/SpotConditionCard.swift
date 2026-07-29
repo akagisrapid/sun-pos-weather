@@ -17,6 +17,8 @@ struct SpotConditionCard: View {
 
   @Environment(\.modelContext) private var modelContext
   @State private var isLoading = false
+  /// 未登録座標のプレビュー用に取得した予報。地点として保存されるまで SwiftData には入れない
+  @State private var previewForecasts: [ForecastSample] = []
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
 
@@ -36,18 +38,19 @@ struct SpotConditionCard: View {
       let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: dateTime)
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: dateTime,
-        cloudCover: nearest.cloudCover, precipitationProbability: nearest.precipitationProbability
+        cloudCover: nearest?.cloudCover,
+        precipitationProbability: nearest?.precipitationProbability
       )
     case .coordinate(let coord):
+      // 未登録の座標でもその場で取得した予報を使う。取得前・失敗時・予報範囲外は
+      // nil のまま（0% ＝快晴ではない）
+      let nearest = SunConditionCalculator.nearestForecast(in: previewForecasts, at: dateTime)
       return SunConditionCalculator.condition(
-        latitude: coord.latitude, longitude: coord.longitude, date: dateTime, cloudCover: 0
+        latitude: coord.latitude, longitude: coord.longitude, date: dateTime,
+        cloudCover: nearest?.cloudCover,
+        precipitationProbability: nearest?.precipitationProbability
       )
     }
-  }
-
-  private var forecastsAvailable: Bool {
-    if case .spot(let spot) = preview { return !spot.forecasts.isEmpty }
-    return false
   }
 
   private var timeString: String {
@@ -92,7 +95,7 @@ struct SpotConditionCard: View {
       Slider(value: $hour, in: 0.0...23.75, step: 0.25)
         .tint(.orange)
 
-      SunConditionSummaryBar(condition: condition, forecastsAvailable: forecastsAvailable)
+      SunConditionSummaryBar(condition: condition)
 
       if case .spot(let spot) = preview {
         NavigationLink(destination: InteractiveSimulatorView(spot: spot)) {
@@ -116,10 +119,22 @@ struct SpotConditionCard: View {
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     .shadow(radius: 8)
     .task(id: preview.id) {
-      guard case .spot(let spot) = preview, isStale(spot) else { return }
-      isLoading = true
-      try? await WeatherService.refresh(spot: spot, context: modelContext)
-      isLoading = false
+      switch preview {
+      case .spot(let spot):
+        previewForecasts = []
+        guard isStale(spot) else { return }
+        isLoading = true
+        try? await WeatherService.refresh(spot: spot, context: modelContext)
+        isLoading = false
+      case .coordinate(let coord):
+        // 別の座標の予報を残さないよう、取得前に必ず捨てる
+        previewForecasts = []
+        isLoading = true
+        previewForecasts =
+          (try? await WeatherService.previewForecast(
+            latitude: coord.latitude, longitude: coord.longitude)) ?? []
+        isLoading = false
+      }
     }
   }
 

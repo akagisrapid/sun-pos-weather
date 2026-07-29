@@ -162,11 +162,7 @@ private struct ComparisonRow: View {
           HStack(spacing: 4) {
             Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
               .font(.caption2)
-            if spot.forecasts.isEmpty {
-              Text("未取得").font(.caption2)
-            } else {
-              Text("\(condition.cloudCover)%").font(.caption2)
-            }
+            Text(condition.cloudCover.map { "\($0)%" } ?? "予報なし").font(.caption2)
           }
         }
         .foregroundStyle(.secondary)

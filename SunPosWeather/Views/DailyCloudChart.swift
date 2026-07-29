@@ -17,18 +17,19 @@ struct DailyCloudChart: View {
         .foregroundStyle(.orange.opacity(0.12))
       }
 
-      ForEach(conditions) { condition in
+      // 予報のない時刻（cloudCover == nil）は描画しない。0% として線を引くと快晴と誤読される
+      ForEach(forecastedConditions, id: \.time) { entry in
         AreaMark(
-          x: .value("時刻", hourValue(condition.time)),
-          y: .value("雲量", Double(condition.cloudCover))
+          x: .value("時刻", hourValue(entry.time)),
+          y: .value("雲量", Double(entry.cloudCover))
         )
         .foregroundStyle(
           .linearGradient(
             colors: [.blue.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom)
         )
         LineMark(
-          x: .value("時刻", hourValue(condition.time)),
-          y: .value("雲量", Double(condition.cloudCover))
+          x: .value("時刻", hourValue(entry.time)),
+          y: .value("雲量", Double(entry.cloudCover))
         )
         .foregroundStyle(.blue)
         .interpolationMethod(.catmullRom)
@@ -80,6 +81,13 @@ struct DailyCloudChart: View {
               }
           )
       }
+    }
+  }
+
+  /// 雲量の予報がある時刻だけを取り出す
+  private var forecastedConditions: [(time: Date, cloudCover: Int)] {
+    conditions.compactMap { condition in
+      condition.cloudCover.map { (time: condition.time, cloudCover: $0) }
     }
   }
 

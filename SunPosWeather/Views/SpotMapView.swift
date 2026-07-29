@@ -101,11 +101,12 @@ struct SpotMapView: View {
 
             if let preview {
               let coord = preview.coordinate
+              // ここは太陽の方位を線で示すだけなので雲量は使わない（0 を渡すと快晴と誤解される）
               let condition = SunConditionCalculator.condition(
                 latitude: coord.latitude, longitude: coord.longitude,
-                date: previewDateTime, cloudCover: 0
+                date: previewDateTime, cloudCover: nil
               )
-              let isNight = condition.sunElevation < 0
+              let isBelowHorizon = condition.isBelowHorizon
               let sunCoord = coord.offset(bearing: condition.sunAzimuth, meters: 260)
 
               if case .coordinate = preview {
@@ -119,14 +120,15 @@ struct SpotMapView: View {
 
               MapPolyline(coordinates: [coord, sunCoord])
                 .stroke(
-                  isNight ? Color.gray.opacity(0.6) : Color.yellow,
-                  style: StrokeStyle(lineWidth: 3, dash: isNight ? [6, 4] : []))
+                  isBelowHorizon ? Color.indigo.opacity(0.6) : Color.yellow,
+                  style: StrokeStyle(lineWidth: 3, dash: isBelowHorizon ? [6, 4] : []))
+              // 地平線下でも「太陽の方位」であることを保つ。月は計算していないため月アイコンは使わない
               Annotation("", coordinate: sunCoord) {
-                Image(systemName: isNight ? "moon.stars.fill" : "sun.max.fill")
+                Image(systemName: isBelowHorizon ? "sun.horizon.fill" : "sun.max.fill")
                   .font(.system(size: 12, weight: .bold))
                   .foregroundStyle(.white)
                   .padding(6)
-                  .background(isNight ? Color.gray : Color.yellow, in: Circle())
+                  .background(isBelowHorizon ? Color.indigo : Color.yellow, in: Circle())
                   .shadow(radius: 1)
               }
             }

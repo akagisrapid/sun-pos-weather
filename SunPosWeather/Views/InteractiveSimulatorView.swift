@@ -79,8 +79,8 @@ struct InteractiveSimulatorView: View {
       let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: t)
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude,
-        date: t, cloudCover: nearest.cloudCover,
-        precipitationProbability: nearest.precipitationProbability
+        date: t, cloudCover: nearest?.cloudCover,
+        precipitationProbability: nearest?.precipitationProbability
       )
     }
   }
@@ -98,8 +98,8 @@ struct InteractiveSimulatorView: View {
     let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
     return SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude,
-      date: currentDate, cloudCover: nearest.cloudCover,
-      precipitationProbability: nearest.precipitationProbability
+      date: currentDate, cloudCover: nearest?.cloudCover,
+      precipitationProbability: nearest?.precipitationProbability
     )
   }
 
@@ -171,7 +171,7 @@ struct InteractiveSimulatorView: View {
 
   private var simulatorSection: some View {
     VStack(spacing: 12) {
-      SunConditionSummaryBar(condition: condition, forecastsAvailable: !spot.forecasts.isEmpty)
+      SunConditionSummaryBar(condition: condition)
         .padding(.horizontal)
         .padding(.top, 14)
 
