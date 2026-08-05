@@ -60,6 +60,14 @@ struct TrainLight3DSimulatorView: View {
     return String(format: "%02d:%02d", h, m)
   }
 
+  /// カメラ方位を基準にした、現在時刻の光の入射区分
+  private var illumination: LightGeometry.Illumination {
+    LightGeometry.illumination(
+      cameraAzimuth: spot.cameraAzimuth,
+      sunAzimuth: currentCondition.sunAzimuth,
+      sunElevation: currentCondition.sunElevation)
+  }
+
   /// シミュレーション中の向きが、地点に登録された向きと違うか
   private var hasUnsavedDirection: Bool {
     abs(simulatedSubjectAzimuth - spot.subjectAzimuth) >= 0.5
@@ -133,7 +141,9 @@ struct TrainLight3DSimulatorView: View {
         cloudCover: currentCondition.cloudCover ?? 0
       )
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(.black.gradient)
+      .background(
+        SkyPalette.backgroundGradient(
+          for: currentCondition.sunElevation, cloudCover: currentCondition.cloudCover))
 
       VStack(spacing: 10) {
         HStack {
@@ -159,9 +169,16 @@ struct TrainLight3DSimulatorView: View {
         }
 
         HStack {
-          Label("時刻", systemImage: "clock")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+          // カメラから見て光がどちら側から来ているかを言葉でも示す（3D はカメラを自由に
+          // 回せるぶん、見えている陰影だけでは方角を取り違えやすい）。
+          // 影が出ない曇天では 3D にも影が描かれないので、その理由を言葉の側で補う
+          Label(
+            LightGeometry.description(
+              illumination: illumination, cloudCover: currentCondition.cloudCover),
+            systemImage: currentCondition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
+          )
+          .font(.caption.bold())
+          .foregroundStyle(currentCondition.isBelowHorizon ? .indigo : .orange)
           Spacer()
           Text(timeString)
             .font(.system(.caption, design: .monospaced))
@@ -176,6 +193,7 @@ struct TrainLight3DSimulatorView: View {
           cameraAzimuth: spot.cameraAzimuth,
           sunAzimuth: currentCondition.sunAzimuth,
           sunElevation: currentCondition.sunElevation,
+          cloudCover: currentCondition.cloudCover,
           style: .compact
         )
         .frame(height: 90)
@@ -268,30 +286,40 @@ private struct Train3DScene: View {
     RealityView { content in
       content.add(TrainSceneBuilder.buildScene())
 
-      // 常時一定の弱い環境光。太陽が沈んでいても真っ暗にならないようにする。
-      let ambient = Entity()
-      ambient.name = "ambientLight"
-      var ambientLight = DirectionalLightComponent()
-      ambientLight.intensity = 1200
-      ambient.components.set(ambientLight)
-      ambient.orientation = simd_quatf(angle: -.pi / 3, axis: [1, 0, 0])
-      content.add(ambient)
+      // 天空光。真上から当てることで、太陽が作る影の向きを打ち消さないようにする。
+      // 夜間・曇天でも被写体が完全に沈まない最低限の明るさを担う。
+      let sky = Entity()
+      sky.name = "skyLight"
+      sky.components.set(DirectionalLightComponent())
+      sky.orientation = SunLightTransform.skylightRotation()
+      content.add(sky)
 
+      // 直射光。影を有効にしないと「どちらから光が当たっているか」が地面に出ない
       let sun = Entity()
       sun.name = "sunLight"
       sun.components.set(DirectionalLightComponent())
+      sun.components.set(DirectionalLightComponent.Shadow())
+      sun.addChild(TrainSceneBuilder.buildSunMarker())
       content.add(sun)
     } update: { content in
       guard let root = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
-        let train = root.findEntity(named: TrainSceneBuilder.trainName)
+        let track = root.findEntity(named: TrainSceneBuilder.trackName)
       else { return }
-      train.orientation = SunLightTransform.subjectRotation(azimuth: subjectAzimuth)
+      // 列車だけでなく軌道ごと回す。レールが指定した進行方向に敷かれて見えるようにする
+      track.orientation = SunLightTransform.subjectRotation(azimuth: subjectAzimuth)
+
+      if let sky = content.entities.first(where: { $0.name == "skyLight" }) {
+        sky.components.set(
+          SunLightTransform.skylightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
+      }
 
       if let sun = content.entities.first(where: { $0.name == "sunLight" }) {
         sun.orientation = SunLightTransform.lightRotation(
           sunAzimuth: sunAzimuth, sunElevation: sunElevation)
         sun.components.set(
           SunLightTransform.sunlightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
+        // 地平線下の太陽は見せない（地面より下に沈んだ球が透けて見えるのを防ぐ）
+        sun.findEntity(named: "sunMarker")?.isEnabled = sunElevation > 0
       }
     }
     .realityViewCameraControls(.orbit)

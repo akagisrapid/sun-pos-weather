@@ -180,7 +180,8 @@ struct InteractiveSimulatorView: View {
         subjectAzimuth: spot.subjectAzimuth,
         cameraAzimuth: spot.cameraAzimuth,
         sunAzimuth: condition.sunAzimuth,
-        sunElevation: condition.sunElevation
+        sunElevation: condition.sunElevation,
+        cloudCover: condition.cloudCover
       )
       .aspectRatio(1, contentMode: .fit)
       .padding(.horizontal, 24)

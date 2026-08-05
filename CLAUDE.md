@@ -49,8 +49,9 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 | `Services/SolarCalculator.swift` | NOAA 算法で太陽の方位角・仰角を計算。UTC 入力、`SolarPosition(azimuth:elevation:)` を返す。加えて `sunTimes(...)`（日の出・日の入り、二分法 `refineCrossing` で精緻化、白夜・極夜は nil）と `goldenHourWindows(...minElevation:maxElevation:)`（仰角の窓を 10 分刻みで走査。上下限が引数なので**負の仰角を渡せば薄明の窓も算出できる**） |
 | `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）と `syncAll`（複数地点を最大3並列、`cacheInterval` 判定つき、失敗地点を `[UUID: Error]` で返す）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `[ForecastSample]` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする |
 | `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ |
-| `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（Z+=北、X+=東、Y+=上）へブリッジ。太陽光の向き・強度、被写体の回転を担う |
-| `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで列車シーン（地面・レール・車体・進行方向コーン）を組む。`rootName` / `trainName` は `TrainLight3DSimulatorView` の update クロージャから名前で引かれるので、変えるなら参照側も揃える |
+| `Services/LightGeometry.swift` | カメラ方位と太陽方位から光の入射区分（順光・サイド光・逆光の8区分）と影の方位・長さを導く。**分類の呼び名であってスコアではない** |
+| `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（Z+=北、X+=東、Y+=上）へブリッジ。太陽光の向き・強度・色（低い太陽ほど橙）と、被写体の回転を担う。直射光 `sunlightComponent` と天空光 `skylightComponent` は**役割を分けてある**（下記） |
+| `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで列車シーン（地面・方位マーカー・軌道・太陽マーカー）を組む。軌道 `trackName` は道床・枕木・レール・列車をまとめた入れ物で、**回転の適用対象はこれ**（列車だけ回すとレールが南北に固定されたままになる）。`rootName` / `trackName` は `TrainLight3DSimulatorView` の update クロージャから名前で引かれるので、変えるなら参照側も揃える |
 
 ### 予報の「無い」を 0 と混同しない
 
@@ -59,6 +60,26 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 予報は取得時点から7日先までしか無いのに日付選択に上限は無いため、この区別が無いと「3ヶ月先＝雲量 0%＝快晴」という誤情報が出る。太陽位置は任意の日付で正しく計算できる（風景・天体用途で必要）ので、日付選択を制限するのではなく **nil を「予報なし」と表示する**方針を採っている。
 
 `cloudIcon(_:)` / `cloudLabel(_:)` も `Int?` を受け、nil では `questionmark.circle` / 「予報なし」を返す。新しい表示を足すときは、nil を `?? 0` で潰さないこと。
+
+### 光の向きは「4つの手がかり」を重ねて伝える
+
+シミュレーターの目的は、時刻を動かしたときに **光の当たり方の変化が一目で分かる**こと。太陽マーカーを円周上で動かすだけでは変化が小さく読めなかったため、`SimulatorCanvas` は次を重ねて描いている。どれか1つを外すと途端に読めなくなるので、削るときは注意する。
+
+1. 空の色（`SkyPalette`、太陽仰角に連動。夜・薄明・ゴールデンタイム・日中で背景そのものが変わる）
+2. 被写体マーカーの明暗の塗り分け（太陽側の半円が明るい）
+3. 太陽の反対側へ伸びる影（`LightGeometry.shadowLengthRatio`、低い太陽ほど長い）
+4. 太陽から被写体へ向かう矢印つき平行光線
+
+**`SimulatorCanvas` の中心は被写体**（カメラではない）。カメラは「カメラ方位の逆方向」に置き、画角を扇で描く。カメラを中心に据えるとカメラ・被写体・太陽の三者関係が潰れて順光・逆光が読めなくなる。
+
+同じ図を一覧行の 40pt サムネイルから全画面まで使い回すため、`Detail`（thumbnail / standard / full）で要素を出し分けている。サイズは半径から算出するので、新しい要素を足すときも固定値ではなく半径比で決めること。
+
+3D 側も同じ問題を抱えていた。**直射光と天空光を分けてある**のがその対策で、崩さないこと:
+- 天空光（`skylightComponent`）は真上から当てる。方向を持たせると太陽が作る影と競合して、時刻を変えても陰影が変わらなくなる
+- 直射光（`sunlightComponent`）は天空光より一桁強く、`DirectionalLightComponent.Shadow` を必ず付ける。地面に落ちる影が「どちらから光が当たっているか」の主要な手がかり
+- 曇天では直射を大きく落とし、その分を天空光が拾う（＝影が出ない）。実際の曇りの見え方に一致する
+- 地面の方位マーカー（N は赤）は、カメラを自由に回せる 3D で方角を見失わないために必要
+- 進行方向の回転は**軌道（`trackName`）ごと**に掛ける。道床・枕木・レール・列車を同じ入れ物に入れてあるのはこのため
 
 ### View Hierarchy
 ```
@@ -74,6 +95,7 @@ ContentView (TabView)
 
 共有コンポーネント:
 ├── SimulatorCanvas            俯瞰の光線シミュレーター図（SwiftUI Canvas）。.full / .compact の2スタイル
+├── SkyPalette                 太陽仰角 → 空の色。俯瞰図の円盤と3D画面の背景で共有
 ├── SunConditionSummaryBar     仰角・フェーズ・雲量・降水確率を並べるインフォバー
 ├── DailyCloudChart            1日の雲量推移（Swift Charts）。日の出・日の入り・ゴールデンタイム帯を重ね、ドラッグで時刻スクラブ
 └── TrainLight3DSimulatorView  被写体への光の当たり方を見る3D画面（RealityKit）。sheet で表示
@@ -86,6 +108,7 @@ ContentView (TabView)
 ### Notes
 - `PBXFileSystemSynchronizedRootGroup` を使用しているため、`SunPosWeather/` 以下にファイルを追加するだけでターゲットに自動取り込みされる（`project.pbxproj` の手動編集不要）
 - SourceKit が「Cannot find type in scope」を出すことがあるが、これはサブディレクトリ間のクロス参照を SourceKit が単独解決できないだけであり、`xcodebuild` ではエラーにならない
+- RealityKit の `Entity` は MainActor 分離。**テストにも `@MainActor` を付けること**。付け忘れるとアサーションではなくテストホストごとクラッシュし、`Failed to launch app ... server died` という原因の分かりにくい失敗になる
 - 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。名前は「地点N」、方位は 0、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある
 - 地形の遮蔽（山影・稜線）は考慮していない。`SolarCalculator` の日の出・日の入りは幾何学的地平線（-0.833°）基準

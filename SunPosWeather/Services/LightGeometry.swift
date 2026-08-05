@@ -1,0 +1,202 @@
+import Foundation
+
+/// カメラ・被写体・太陽の方位関係から「光がどちら側から当たるか」を導く幾何計算。
+///
+/// ここで返すのは事実の分類（順光・逆光・サイド光は入射角の呼び名）であって、
+/// 良し悪しの判定ではない。撮り鉄は順光を、ポートレートは逆光を求めるため、
+/// どの入射が「良い」かはジャンルによって正反対になる。
+enum LightGeometry {
+
+  /// カメラの向きを基準にした、太陽光の入射方向の区分。
+  /// カメラが被写体を見ている前提で、被写体のどちら側が照らされるかを表す。
+  enum Incidence: String {
+    /// 太陽がカメラの背後。被写体の正面（カメラ向きの面）が照らされる
+    case front
+    case frontLeft
+    case frontRight
+    /// 太陽がカメラの真横。被写体の側面が照らされ、反対側に濃い影ができる
+    case sideLeft
+    case sideRight
+    case backLeft
+    case backRight
+    /// 太陽がカメラの正面。被写体のカメラ向きの面が影になる
+    case back
+
+    var label: String {
+      switch self {
+      case .front: return "順光"
+      case .frontLeft: return "左からの半順光"
+      case .frontRight: return "右からの半順光"
+      case .sideLeft: return "左からのサイド光"
+      case .sideRight: return "右からのサイド光"
+      case .backLeft: return "左からの半逆光"
+      case .backRight: return "右からの半逆光"
+      case .back: return "逆光"
+      }
+    }
+
+    /// 被写体のカメラ向きの面がどれだけ照らされるかを短く言い添える補足。
+    /// 「良い/悪い」ではなく、面の明暗という事実だけを述べる
+    var faceDescription: String {
+      switch self {
+      case .front: return "正面が全面的に照らされる"
+      case .frontLeft, .frontRight: return "正面が照らされ、片側にわずかな影"
+      case .sideLeft, .sideRight: return "正面の半分が影になる"
+      case .backLeft, .backRight: return "正面のほとんどが影になる"
+      case .back: return "正面が影、輪郭が光る"
+      }
+    }
+  }
+
+  /// 地面に落ちる影の出方。雲量だけで決まる。
+  ///
+  /// 「順光」だけでは、その光が硬いのか無いのかが分からない。曇天の順光と快晴の順光は
+  /// 写真としてまったく別物なので、光線（どちらから）と天気（どんな光か）を
+  /// 一続きの言葉で言えるようにするための区分。
+  ///
+  /// これは良し悪しの判定ではなく、雲量から導かれる見え方の記述。硬い影を求める人も
+  /// 影の出ない曇天を求める人もいるので、どれが望ましいかは言わない。
+  ///
+  /// case 名に `none` を使わないのは、`Optional.none` と紛れるため
+  enum ShadowSharpness {
+    /// 直射が支配的。輪郭のはっきりした影が出る
+    case crisp
+    /// 雲を通った光が混ざる。影は出るが輪郭が緩む
+    case soft
+    /// 直射がほぼ残らない。地面に影が出ない
+    case absent
+    /// 雲量の予報が無く、影の出方を判断できない
+    case unknown
+
+    var label: String {
+      switch self {
+      case .crisp: return "くっきりした影"
+      case .soft: return "輪郭の柔らかい影"
+      case .absent: return "影は出ない"
+      case .unknown: return "影の出方は不明"
+      }
+    }
+  }
+
+  /// 太陽が地平線より下にあるかを含めた、その時刻の光の状態
+  enum Illumination {
+    /// 太陽が地平線上にある。入射区分を持つ
+    case sunlit(Incidence)
+    /// 太陽が地平線下。方位はあるが直射光は無い
+    case belowHorizon
+
+    var incidence: Incidence? {
+      if case .sunlit(let value) = self { return value }
+      return nil
+    }
+
+    var label: String {
+      switch self {
+      case .sunlit(let incidence): return incidence.label
+      case .belowHorizon: return "直射光なし"
+      }
+    }
+  }
+
+  /// カメラ方位と太陽方位から入射区分を求める。
+  /// - Parameters:
+  ///   - cameraAzimuth: カメラが向いている方位（真北0°・時計回り）
+  ///   - sunAzimuth: 太陽の方位（同上）
+  ///   - sunElevation: 太陽の仰角。0°以下では直射光が無いものとして扱う
+  static func illumination(cameraAzimuth: Double, sunAzimuth: Double, sunElevation: Double)
+    -> Illumination
+  {
+    guard sunElevation > 0 else { return .belowHorizon }
+    return .sunlit(incidence(cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth))
+  }
+
+  /// カメラの向きを 0° としたときの太陽の相対方位を -180...180 で返す。
+  /// 正がカメラから見て右手側、負が左手側
+  static func relativeBearing(cameraAzimuth: Double, sunAzimuth: Double) -> Double {
+    let diff = (sunAzimuth - cameraAzimuth).truncatingRemainder(dividingBy: 360)
+    if diff > 180 { return diff - 360 }
+    if diff < -180 { return diff + 360 }
+    return diff
+  }
+
+  static func incidence(cameraAzimuth: Double, sunAzimuth: Double) -> Incidence {
+    // 相対方位 0° はカメラが向いている先に太陽がある状態＝逆光。
+    // 180° は太陽が背後＝順光。45° 刻みの 8 区分に丸める
+    let relative = relativeBearing(cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth)
+    let magnitude = abs(relative)
+    let isRight = relative >= 0
+
+    switch magnitude {
+    case ..<22.5: return .back
+    case ..<67.5: return isRight ? .backRight : .backLeft
+    case ..<112.5: return isRight ? .sideRight : .sideLeft
+    case ..<157.5: return isRight ? .frontRight : .frontLeft
+    default: return .front
+    }
+  }
+
+  /// 被写体が地面に落とす影の方位（真北0°・時計回り）。太陽の真反対側へ伸びる
+  static func shadowAzimuth(sunAzimuth: Double) -> Double {
+    (sunAzimuth + 180).truncatingRemainder(dividingBy: 360)
+  }
+
+  /// 被写体の高さを 1 としたときの影の長さ（= 1/tan(仰角)）。
+  /// 仰角が 0 以下、あるいは極端に低いと影は無限に伸びるため上限で頭打ちにする
+  static func shadowLengthRatio(sunElevation: Double, maxRatio: Double = 6) -> Double? {
+    guard sunElevation > 0 else { return nil }
+    let ratio = 1 / tan(sunElevation * .pi / 180)
+    return min(maxRatio, max(0, ratio))
+  }
+
+  /// 雲量から、直射光がどれだけ残るかの割合（0.08...1）。
+  ///
+  /// 影の濃さ・光線の見え方・被写体の明暗差は、どれもこの一つの割合から導く。
+  /// 表現ごとに別の係数を持たせると、同じ時刻の絵で「影は濃いのに面の明暗差が無い」
+  /// といった食い違いが出るため、光の強さに関わる表現はすべてここを通す。
+  ///
+  /// nil（予報なし）は減衰を仮定できないので 1 を返す。これは「快晴」と断定したのではなく
+  /// 未確定という意味なので、呼び出し側は予報がある快晴と見分けられる手がかりを別に持つこと。
+  ///
+  /// 減衰の式は 3D の直射光（`SunLightTransform.sunlightComponent`）と揃えてある。
+  /// 俯瞰図と 3D で同じ時刻の光の強さが食い違うと、どちらが正しいのか読めなくなる
+  static func directSunFraction(cloudCover: Int?) -> Double {
+    guard let cloudCover else { return 1 }
+    let ratio = Double(min(100, max(0, cloudCover))) / 100
+    return max(0.08, 1 - ratio * 0.92)
+  }
+
+  /// 雲量から影の出方を分類する。
+  ///
+  /// **描画の閾値もここを使うこと。** 俯瞰図が影を描くかどうかと、画面の文字が
+  /// 「影は出ない」と言うかどうかが別々の数値で決まっていると、絵と言葉が食い違う。
+  /// 境界は directSunFraction 換算で crisp ≧ 0.6（雲量 43% 以下）、soft ≧ 0.2（同 87% 以下）
+  static func shadowSharpness(cloudCover: Int?) -> ShadowSharpness {
+    guard cloudCover != nil else { return .unknown }
+    switch directSunFraction(cloudCover: cloudCover) {
+    case 0.6...: return .crisp
+    case 0.2...: return .soft
+    default: return .absent
+    }
+  }
+
+  /// 光の向きと質を一続きにした説明文。
+  ///
+  /// 俯瞰図・3D・一覧のどこでも同じ言い回しになるよう、文言の組み立てはここに集約する。
+  /// 「順光」と言いながら曇天で影が出ない、という食い違いを防ぐのが主目的で、
+  /// 影が出る場合にだけ面の明暗（faceDescription）まで踏み込む
+  static func description(illumination: Illumination, cloudCover: Int?) -> String {
+    switch illumination {
+    case .belowHorizon:
+      return "太陽は地平線の下（直射光なし）"
+    case .sunlit(let incidence):
+      let sharpness = shadowSharpness(cloudCover: cloudCover)
+      switch sharpness {
+      case .crisp:
+        // 明暗差がはっきり出るときだけ、どの面が照らされるかまで言う
+        return "\(incidence.label) ・ \(incidence.faceDescription)"
+      case .soft, .absent, .unknown:
+        return "\(incidence.label) ・ \(sharpness.label)"
+      }
+    }
+  }
+}

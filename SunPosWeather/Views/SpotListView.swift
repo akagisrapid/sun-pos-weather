@@ -88,6 +88,7 @@ private struct SpotRow: View {
         cameraAzimuth: spot.cameraAzimuth,
         sunAzimuth: condition.sunAzimuth,
         sunElevation: condition.sunElevation,
+        cloudCover: condition.cloudCover,
         style: .compact
       )
       .frame(width: 36, height: 36)

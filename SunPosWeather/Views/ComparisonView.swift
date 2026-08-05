@@ -145,6 +145,7 @@ private struct ComparisonRow: View {
           cameraAzimuth: spot.cameraAzimuth,
           sunAzimuth: condition.sunAzimuth,
           sunElevation: condition.sunElevation,
+          cloudCover: condition.cloudCover,
           style: .compact
         )
         .frame(width: 40, height: 40)
