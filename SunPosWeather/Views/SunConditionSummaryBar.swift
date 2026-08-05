@@ -17,9 +17,21 @@ struct SunConditionSummaryBar: View {
       cell(
         icon: SunConditionCalculator.cloudIcon(condition.cloudCover),
         iconColor: condition.cloudCover == nil ? .secondary : .blue,
-        label: SunConditionCalculator.cloudLabel(condition.cloudCover),
+        // WeatherKit の天気が取れていればそちらを優先する。雨・霧は雲量からは導けないため、
+        // 「曇り 85%」より「にわか雨 85%」の方が起きることを正しく言える
+        label: ForecastCondition.label(for: condition.conditionCode)
+          ?? SunConditionCalculator.cloudLabel(condition.cloudCover),
         value: condition.cloudCover.map { "\($0)%" } ?? "—"
       )
+      if let visibility = condition.visibilityMeters {
+        Divider().frame(height: 40)
+        cell(
+          icon: LightGeometry.clarity(visibilityMeters: visibility) == .fog ? "eye.slash" : "eye",
+          iconColor: .teal,
+          label: LightGeometry.clarity(visibilityMeters: visibility).label,
+          value: Self.visibilityText(visibility)
+        )
+      }
       if let precipitation = condition.precipitationProbability, precipitation >= 30 {
         Divider().frame(height: 40)
         cell(
@@ -45,6 +57,18 @@ struct SunConditionSummaryBar: View {
         .font(.system(.title2, design: .monospaced).bold())
         .foregroundStyle(.primary)
     }
+    // セルは最大4つ（仰角・雲量・視程・降水）まで増えるので、狭い端末では縮めて収める
+    .lineLimit(1)
+    .minimumScaleFactor(0.7)
     .frame(maxWidth: .infinity)
+  }
+
+  /// 視程の表示。20km 以上は WeatherKit 側も頭打ちの値を返すため「20km+」と書く
+  static func visibilityText(_ meters: Double) -> String {
+    switch meters {
+    case ..<1000: return String(format: "%.0fm", meters)
+    case ..<20000: return String(format: "%.0fkm", meters / 1000)
+    default: return "20km+"
+    }
   }
 }

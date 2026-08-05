@@ -50,10 +50,9 @@ struct TrainLight3DSimulatorView: View {
 
   /// 時刻スライダーの現在値に基づいて再計算した太陽・雲の状況
   private var currentCondition: SunCondition {
-    let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
-    return SunConditionCalculator.condition(
+    SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude, date: currentDate,
-      cloudCover: forecast?.cloudCover, precipitationProbability: forecast?.precipitationProbability
+      forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
     )
   }
 
@@ -197,7 +196,8 @@ struct TrainLight3DSimulatorView: View {
           // 影が出ない曇天では 3D にも影が描かれないので、その理由を言葉の側で補う
           Label(
             LightGeometry.description(
-              illumination: illumination, cloudCover: currentCondition.cloudCover),
+              illumination: illumination, cloudCover: currentCondition.cloudCover,
+              visibilityMeters: currentCondition.visibilityMeters),
             systemImage: currentCondition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
           )
           .font(.caption.bold())

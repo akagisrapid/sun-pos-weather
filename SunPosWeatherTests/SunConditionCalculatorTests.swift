@@ -131,6 +131,55 @@ struct SunConditionCalculatorTests {
     #expect(SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: gap) == nil)
   }
 
+  /// 視程は補間するが、天気コードのような分類は補間しない
+  /// （「晴れ」と「霧」の中間は存在しないので、近い側のものを採る）
+  @Test func visibilityIsInterpolatedButConditionCodeIsNot() throws {
+    let spot = makeSpot()
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
+    let nextHour = cal.date(byAdding: .hour, value: 1, to: day)!
+    let points = [
+      (day, 2000.0, "foggy"),
+      (nextHour, 20000.0, "clear"),
+    ]
+    for (time, visibility, code) in points {
+      let forecast = HourlyForecast(
+        time: time, cloudCover: 50, precipitationProbability: 0,
+        visibilityMeters: visibility, conditionCode: code)
+      forecast.spot = spot
+      spot.forecasts.append(forecast)
+    }
+
+    let quarter = cal.date(byAdding: .minute, value: 15, to: day)!
+    let value = try #require(
+      SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: quarter))
+    #expect(value.visibilityMeters == 6500)
+    #expect(value.conditionCode == "foggy")
+
+    let threeQuarters = cal.date(byAdding: .minute, value: 45, to: day)!
+    let later = try #require(
+      SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: threeQuarters))
+    #expect(later.conditionCode == "clear")
+  }
+
+  /// 片側の視程が欠けているときに 0 と見なすと、存在しない濃霧を作り出してしまう
+  @Test func missingVisibilityOnOneSideDoesNotDragTowardZero() throws {
+    let spot = makeSpot()
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
+    let nextHour = cal.date(byAdding: .hour, value: 1, to: day)!
+    let withValue = HourlyForecast(
+      time: day, cloudCover: 20, precipitationProbability: 0, visibilityMeters: 18000)
+    withValue.spot = spot
+    let withoutValue = HourlyForecast(
+      time: nextHour, cloudCover: 20, precipitationProbability: 0)
+    withoutValue.spot = spot
+    spot.forecasts.append(contentsOf: [withValue, withoutValue])
+
+    let quarter = cal.date(byAdding: .minute, value: 15, to: day)!
+    let value = try #require(
+      SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: quarter))
+    #expect(value.visibilityMeters == 18000)
+  }
+
   @Test func conditionForNoForecastsHasNilCloudCover() {
     let spot = makeSpot()
     let condition = SunConditionCalculator.condition(for: spot, at: Date())

@@ -97,11 +97,9 @@ struct InteractiveSimulatorView: View {
   }
 
   private var condition: SunCondition {
-    let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
-    return SunConditionCalculator.condition(
-      latitude: spot.latitude, longitude: spot.longitude,
-      date: currentDate, cloudCover: forecast?.cloudCover,
-      precipitationProbability: forecast?.precipitationProbability
+    SunConditionCalculator.condition(
+      latitude: spot.latitude, longitude: spot.longitude, date: currentDate,
+      forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
     )
   }
 
@@ -214,12 +212,19 @@ struct InteractiveSimulatorView: View {
     VStack(spacing: 8) {
       SunConditionSummaryBar(condition: condition)
 
-      Label(
-        LightGeometry.description(illumination: illumination, cloudCover: condition.cloudCover),
-        systemImage: condition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
-      )
-      .font(.caption.bold())
-      .foregroundStyle(condition.isBelowHorizon ? .indigo : .orange)
+      HStack(alignment: .firstTextBaseline) {
+        Label(
+          LightGeometry.description(
+            illumination: illumination, cloudCover: condition.cloudCover,
+            visibilityMeters: condition.visibilityMeters),
+          systemImage: condition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
+        )
+        .font(.caption.bold())
+        .foregroundStyle(condition.isBelowHorizon ? .indigo : .orange)
+        Spacer()
+        // この画面の数字はすべて予報由来なので、いつ時点のものかを同じ視界に置く
+        ForecastFreshnessLabel(lastFetchedAt: spot.lastFetchedAt)
+      }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.horizontal)
@@ -358,11 +363,9 @@ struct InteractiveSimulatorView: View {
     let cal = Calendar.current
     dailyConditions = (0..<96).compactMap { index in
       guard let time = cal.date(byAdding: .minute, value: index * 15, to: start) else { return nil }
-      let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: time)
       return SunConditionCalculator.condition(
-        latitude: spot.latitude, longitude: spot.longitude,
-        date: time, cloudCover: forecast?.cloudCover,
-        precipitationProbability: forecast?.precipitationProbability
+        latitude: spot.latitude, longitude: spot.longitude, date: time,
+        forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: time)
       )
     }
     sunTimes = SolarCalculator.sunTimes(

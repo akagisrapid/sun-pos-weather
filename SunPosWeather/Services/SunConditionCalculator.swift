@@ -9,6 +9,24 @@ struct SunCondition: Identifiable {
   /// 予報は取得時点から7日先までしか無いため、それ以降の日時を選ぶと nil になる
   let cloudCover: Int?
   let precipitationProbability: Int?
+  /// 水平視程（メートル）。雲量と同じく、無い時刻は nil のまま扱う
+  let visibilityMeters: Double?
+  /// WeatherKit の天気コード（rawValue）。文言は `ForecastCondition.label(for:)` が組み立てる
+  let conditionCode: String?
+
+  init(
+    time: Date, sunAzimuth: Double, sunElevation: Double,
+    cloudCover: Int?, precipitationProbability: Int?,
+    visibilityMeters: Double? = nil, conditionCode: String? = nil
+  ) {
+    self.time = time
+    self.sunAzimuth = sunAzimuth
+    self.sunElevation = sunElevation
+    self.cloudCover = cloudCover
+    self.precipitationProbability = precipitationProbability
+    self.visibilityMeters = visibilityMeters
+    self.conditionCode = conditionCode
+  }
 
   /// 太陽仰角に基づく事実ベースの分類（スコアではない）。
   /// 負の仰角は天文学の薄明区分に従う（薄明は太陽が地平線より「下」にある時間帯を指す）
@@ -29,10 +47,38 @@ struct SunCondition: Identifiable {
   var isBelowHorizon: Bool { sunElevation < 0 }
 }
 
+/// ある時刻について予報から読み出した値。雲量だけを返していたところに視程・天気コードが
+/// 加わったため、タプルではなく名前のある型にしてある
+struct ForecastValue {
+  let cloudCover: Int
+  let precipitationProbability: Int
+  let visibilityMeters: Double?
+  let conditionCode: String?
+
+  init(
+    cloudCover: Int, precipitationProbability: Int,
+    visibilityMeters: Double? = nil, conditionCode: String? = nil
+  ) {
+    self.cloudCover = cloudCover
+    self.precipitationProbability = precipitationProbability
+    self.visibilityMeters = visibilityMeters
+    self.conditionCode = conditionCode
+  }
+
+  init(_ point: some ForecastPoint) {
+    self.init(
+      cloudCover: point.cloudCover,
+      precipitationProbability: point.precipitationProbability,
+      visibilityMeters: point.visibilityMeters,
+      conditionCode: point.conditionCode)
+  }
+}
+
 enum SunConditionCalculator {
   static func condition(
     latitude: Double, longitude: Double, date: Date,
-    cloudCover: Int?, precipitationProbability: Int? = nil
+    cloudCover: Int?, precipitationProbability: Int? = nil,
+    visibilityMeters: Double? = nil, conditionCode: String? = nil
   ) -> SunCondition {
     let solar = SolarCalculator.position(latitude: latitude, longitude: longitude, date: date)
     return SunCondition(
@@ -40,8 +86,23 @@ enum SunConditionCalculator {
       sunAzimuth: solar.azimuth,
       sunElevation: solar.elevation,
       cloudCover: cloudCover,
-      precipitationProbability: precipitationProbability
+      precipitationProbability: precipitationProbability,
+      visibilityMeters: visibilityMeters,
+      conditionCode: conditionCode
     )
+  }
+
+  /// 予報から読み出した値をそのまま `SunCondition` に載せる。
+  /// 引数を1つずつ書き写す形だと、値が増えたときに渡し忘れた画面だけ情報が欠ける
+  static func condition(
+    latitude: Double, longitude: Double, date: Date, forecast: ForecastValue?
+  ) -> SunCondition {
+    condition(
+      latitude: latitude, longitude: longitude, date: date,
+      cloudCover: forecast?.cloudCover,
+      precipitationProbability: forecast?.precipitationProbability,
+      visibilityMeters: forecast?.visibilityMeters,
+      conditionCode: forecast?.conditionCode)
   }
 
   /// 指定した日（同じカレンダー日）の forecasts のみに絞った時系列の太陽・天気状況
@@ -54,11 +115,9 @@ enum SunConditionCalculator {
   /// 指定した日時ちょうどの太陽・天気状況。雲量/降水確率は forecasts から最も近い時刻（1時間以内）を
   /// 採用し、該当が無ければ nil（＝予報範囲外）
   static func condition(for spot: ShootingSpot, at date: Date) -> SunCondition {
-    let forecast = interpolatedForecast(in: spot.forecasts, at: date)
-    return condition(
+    condition(
       latitude: spot.latitude, longitude: spot.longitude, date: date,
-      cloudCover: forecast?.cloudCover, precipitationProbability: forecast?.precipitationProbability
-    )
+      forecast: interpolatedForecast(in: spot.forecasts, at: date))
   }
 
   /// 前後の予報を線形補間した、その時刻の雲量・降水確率。
@@ -71,9 +130,11 @@ enum SunConditionCalculator {
   /// 補間するのは**前後どちらの予報も tolerance 以内にある**ときだけ。予報範囲の端や
   /// 欠測をまたいで補間すると、根拠の無い中間値を作ってしまう。片側しか無ければ最近傍に、
   /// どちらも遠ければ nil（＝予報なし）に落ちる
+  /// 天気コードのような**分類は補間しない**。「晴れ」と「霧」の中間は存在しないので、
+  /// 近い側の予報のものをそのまま採る
   static func interpolatedForecast<F: ForecastPoint>(
     in forecasts: [F], at date: Date, tolerance: TimeInterval = 3600
-  ) -> (cloudCover: Int, precipitationProbability: Int)? {
+  ) -> ForecastValue? {
     guard !forecasts.isEmpty else { return nil }
 
     let before = forecasts.filter { $0.time <= date }.max { $0.time < $1.time }
@@ -87,18 +148,29 @@ enum SunConditionCalculator {
     }
 
     let span = after.time.timeIntervalSince(before.time)
-    guard span > 0 else { return (before.cloudCover, before.precipitationProbability) }
+    guard span > 0 else { return ForecastValue(before) }
     let ratio = date.timeIntervalSince(before.time) / span
+    let nearer = ratio < 0.5 ? before : after
 
-    return (
+    return ForecastValue(
       cloudCover: lerp(before.cloudCover, after.cloudCover, ratio),
       precipitationProbability: lerp(
-        before.precipitationProbability, after.precipitationProbability, ratio)
+        before.precipitationProbability, after.precipitationProbability, ratio),
+      visibilityMeters: lerp(before.visibilityMeters, after.visibilityMeters, ratio),
+      conditionCode: nearer.conditionCode
     )
   }
 
   private static func lerp(_ from: Int, _ to: Int, _ ratio: Double) -> Int {
     Int((Double(from) + (Double(to) - Double(from)) * ratio).rounded())
+  }
+
+  /// 片側の視程が欠けているときは補間せず、値のある側をそのまま使う。
+  /// 欠けた側を 0 と見なすと「濃霧」を作り出してしまう
+  private static func lerp(_ from: Double?, _ to: Double?, _ ratio: Double) -> Double? {
+    guard let from else { return to }
+    guard let to else { return from }
+    return from + (to - from) * ratio
   }
 
   /// forecasts の中から date に最も近い時刻の雲量・降水確率を返す。
@@ -109,20 +181,20 @@ enum SunConditionCalculator {
   /// （予報範囲の端・欠測）にそれが落ちてくる先。tolerance の判定は両者で共通
   static func nearestForecast<F: ForecastPoint>(
     in forecasts: [F], at date: Date, tolerance: TimeInterval = 3600
-  ) -> (cloudCover: Int, precipitationProbability: Int)? {
+  ) -> ForecastValue? {
     guard !forecasts.isEmpty else { return nil }
     let nearest = forecasts.min {
       abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
     }
     guard let nearest, abs(nearest.time.timeIntervalSince(date)) < tolerance else { return nil }
-    return (nearest.cloudCover, nearest.precipitationProbability)
+    return ForecastValue(nearest)
   }
 
   static func conditions(for spot: ShootingSpot, forecasts: [HourlyForecast]) -> [SunCondition] {
     forecasts.map { forecast in
       condition(
         latitude: spot.latitude, longitude: spot.longitude, date: forecast.time,
-        cloudCover: forecast.cloudCover, precipitationProbability: forecast.precipitationProbability
+        forecast: ForecastValue(forecast)
       )
     }.sorted { $0.time < $1.time }
   }

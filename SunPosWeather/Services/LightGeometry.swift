@@ -78,6 +78,48 @@ enum LightGeometry {
     }
   }
 
+  /// 大気の抜け具合。視程（メートル）だけで決まる。
+  ///
+  /// 雲量と影の出方だけでは「快晴なのに遠景が白く霞んで抜けない」日を表現できない。
+  /// 雲は光の**強さ**を決め、視程は光の**届く距離**を決める別々の変数なので、
+  /// `ShadowSharpness` に混ぜず独立した語彙にしてある。
+  ///
+  /// これも良し悪しの判定ではない。抜けた空を求める人もいれば、霞んだ空気感を狙う人もいる
+  enum Clarity {
+    /// 遠景まで見通せる
+    case clear
+    /// 遠景がやや白む
+    case slightHaze
+    /// 遠景が霞む
+    case haze
+    /// 数百 m 先が見えない
+    case fog
+    /// 視程の予報が無い
+    case unknown
+
+    var label: String {
+      switch self {
+      case .clear: return "遠景まで抜ける"
+      case .slightHaze: return "遠景がやや白む"
+      case .haze: return "遠景が霞む"
+      case .fog: return "霧"
+      case .unknown: return "視程の予報なし"
+      }
+    }
+  }
+
+  /// 視程から大気の抜け具合を分類する。境界は気象通報で使われる区分に合わせてある
+  /// （霧 = 1km 未満、もや = 10km 未満）
+  static func clarity(visibilityMeters: Double?) -> Clarity {
+    guard let visibilityMeters else { return .unknown }
+    switch visibilityMeters {
+    case ..<1000: return .fog
+    case ..<10000: return .haze
+    case ..<20000: return .slightHaze
+    default: return .clear
+    }
+  }
+
   /// 太陽が地平線より下にあるかを含めた、その時刻の光の状態
   enum Illumination {
     /// 太陽が地平線上にある。入射区分を持つ
@@ -197,7 +239,22 @@ enum LightGeometry {
   /// 俯瞰図・3D・一覧のどこでも同じ言い回しになるよう、文言の組み立てはここに集約する。
   /// 「順光」と言いながら曇天で影が出ない、という食い違いを防ぐのが主目的で、
   /// 影が出る場合にだけ面の明暗（faceDescription）まで踏み込む
-  static func description(illumination: Illumination, cloudCover: Int?) -> String {
+  /// - Parameter visibilityMeters: 視程。**抜けているときは何も足さない**。
+  ///   毎回「遠景まで抜ける」と書いても情報にならず、霞んでいる日の警告色が薄れる。
+  ///   足すのは実際に遠景が失われる `haze` / `fog` のときだけ
+  static func description(
+    illumination: Illumination, cloudCover: Int?, visibilityMeters: Double? = nil
+  ) -> String {
+    let base = directionDescription(illumination: illumination, cloudCover: cloudCover)
+    switch clarity(visibilityMeters: visibilityMeters) {
+    case .haze, .fog:
+      return "\(base) ・ \(clarity(visibilityMeters: visibilityMeters).label)"
+    case .clear, .slightHaze, .unknown:
+      return base
+    }
+  }
+
+  private static func directionDescription(illumination: Illumination, cloudCover: Int?) -> String {
     switch illumination {
     case .belowHorizon:
       return "太陽は地平線の下（直射光なし）"

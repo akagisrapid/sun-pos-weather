@@ -215,4 +215,39 @@ struct LightGeometryTests {
       LightGeometry.description(illumination: dark, cloudCover: 0)
         == LightGeometry.description(illumination: dark, cloudCover: 100))
   }
+
+  // MARK: - 視程（大気の抜け）
+
+  @Test func clarityFollowsVisibility() {
+    #expect(LightGeometry.clarity(visibilityMeters: 500) == .fog)
+    #expect(LightGeometry.clarity(visibilityMeters: 4000) == .haze)
+    #expect(LightGeometry.clarity(visibilityMeters: 15000) == .slightHaze)
+    #expect(LightGeometry.clarity(visibilityMeters: 30000) == .clear)
+  }
+
+  /// 視程の予報が無いことを「抜けている」と言ってしまうと、雲量 nil を快晴と
+  /// 混同しないようにしている方針と矛盾する
+  @Test func missingVisibilityIsUnknownNotClear() {
+    #expect(LightGeometry.clarity(visibilityMeters: nil) == .unknown)
+    #expect(LightGeometry.clarity(visibilityMeters: nil).label != LightGeometry.Clarity.clear.label)
+  }
+
+  /// 抜けている日に毎回「遠景まで抜ける」と書いても情報にならず、
+  /// 霞んだ日の一言が埋もれる。足すのは実際に遠景が失われるときだけ
+  @Test func descriptionMentionsHazeOnlyWhenDistanceIsLost() {
+    let sunlit = LightGeometry.illumination(cameraAzimuth: 0, sunAzimuth: 180, sunElevation: 30)
+    let base = LightGeometry.description(illumination: sunlit, cloudCover: 10)
+
+    #expect(
+      LightGeometry.description(illumination: sunlit, cloudCover: 10, visibilityMeters: 30000)
+        == base)
+    #expect(
+      LightGeometry.description(illumination: sunlit, cloudCover: 10, visibilityMeters: nil) == base
+    )
+
+    let hazy = LightGeometry.description(
+      illumination: sunlit, cloudCover: 10, visibilityMeters: 4000)
+    #expect(hazy.hasPrefix(base))
+    #expect(hazy.contains("霞む"))
+  }
 }
