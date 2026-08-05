@@ -54,16 +54,59 @@ enum SunConditionCalculator {
   /// 指定した日時ちょうどの太陽・天気状況。雲量/降水確率は forecasts から最も近い時刻（1時間以内）を
   /// 採用し、該当が無ければ nil（＝予報範囲外）
   static func condition(for spot: ShootingSpot, at date: Date) -> SunCondition {
-    let nearest = nearestForecast(in: spot.forecasts, at: date)
+    let forecast = interpolatedForecast(in: spot.forecasts, at: date)
     return condition(
       latitude: spot.latitude, longitude: spot.longitude, date: date,
-      cloudCover: nearest?.cloudCover, precipitationProbability: nearest?.precipitationProbability
+      cloudCover: forecast?.cloudCover, precipitationProbability: forecast?.precipitationProbability
     )
+  }
+
+  /// 前後の予報を線形補間した、その時刻の雲量・降水確率。
+  ///
+  /// 予報は1時間刻みだが、俯瞰図のスライダーも自動再生も 15 分刻みで動く。最近傍だけを
+  /// 使うと、時刻を送っている途中で雲量が 20% → 80% と階段状に飛び、それに連動する
+  /// 影の濃さ・空の色・3D の光量まで一緒に段付きで変わってしまう。ゴールデンアワーは
+  /// 30 分程度で終わるので、この粒度差は「その時間帯に何が起きるか」の読み取りに実害がある。
+  ///
+  /// 補間するのは**前後どちらの予報も tolerance 以内にある**ときだけ。予報範囲の端や
+  /// 欠測をまたいで補間すると、根拠の無い中間値を作ってしまう。片側しか無ければ最近傍に、
+  /// どちらも遠ければ nil（＝予報なし）に落ちる
+  static func interpolatedForecast<F: ForecastPoint>(
+    in forecasts: [F], at date: Date, tolerance: TimeInterval = 3600
+  ) -> (cloudCover: Int, precipitationProbability: Int)? {
+    guard !forecasts.isEmpty else { return nil }
+
+    let before = forecasts.filter { $0.time <= date }.max { $0.time < $1.time }
+    let after = forecasts.filter { $0.time > date }.min { $0.time < $1.time }
+
+    guard let before, let after,
+      date.timeIntervalSince(before.time) < tolerance,
+      after.time.timeIntervalSince(date) < tolerance
+    else {
+      return nearestForecast(in: forecasts, at: date, tolerance: tolerance)
+    }
+
+    let span = after.time.timeIntervalSince(before.time)
+    guard span > 0 else { return (before.cloudCover, before.precipitationProbability) }
+    let ratio = date.timeIntervalSince(before.time) / span
+
+    return (
+      cloudCover: lerp(before.cloudCover, after.cloudCover, ratio),
+      precipitationProbability: lerp(
+        before.precipitationProbability, after.precipitationProbability, ratio)
+    )
+  }
+
+  private static func lerp(_ from: Int, _ to: Int, _ ratio: Double) -> Int {
+    Int((Double(from) + (Double(to) - Double(from)) * ratio).rounded())
   }
 
   /// forecasts の中から date に最も近い時刻の雲量・降水確率を返す。
   /// forecasts が空、または最近傍でも tolerance を超えて離れている場合は nil。
-  /// 0 を返さないのは、呼び出し側が「快晴」と誤って表示しないようにするため
+  /// 0 を返さないのは、呼び出し側が「快晴」と誤って表示しないようにするため。
+  ///
+  /// 画面が使うのは補間した値（`interpolatedForecast`）で、こちらは前後が揃わないとき
+  /// （予報範囲の端・欠測）にそれが落ちてくる先。tolerance の判定は両者で共通
   static func nearestForecast<F: ForecastPoint>(
     in forecasts: [F], at date: Date, tolerance: TimeInterval = 3600
   ) -> (cloudCover: Int, precipitationProbability: Int)? {

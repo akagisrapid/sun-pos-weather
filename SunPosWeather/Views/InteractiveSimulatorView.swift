@@ -3,15 +3,41 @@ import MapKit
 import SwiftData
 import SwiftUI
 
+/// 地点の光を「同時に」読むための統合画面。
+///
+/// **3D・俯瞰図・雲量チャートを一つの時間軸で束ねてあるのが要点。** 以前は 3D が別 sheet で
+/// 独自の時刻スライダーを持っていたため、光の当たり方と雲量の推移を突き合わせられなかった。
+/// ここでは時刻スライダー（と自動再生）がすべてを同時に動かす。
+///
+/// 操作系（日付・雲量チャート・時刻スライダー・再生）は下部に固定してある。時刻を動かしながら
+/// 上の 3D と俯瞰図を見る画面なので、操作するたびにスクロールが必要では意味を成さない。
 struct InteractiveSimulatorView: View {
   let spot: ShootingSpot
 
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.modelContext) private var modelContext
 
   @State private var selectedMonth: Int
   @State private var selectedDay: Int
   @State private var selectedHour: Double
   @State private var mapPosition: MapCameraPosition
+  @State private var isPlaying = false
+
+  /// 3D で見ている方向。**これがそのままカメラ向きの定義**で、俯瞰図のカメラ位置と
+  /// 順光・逆光の判定にも同じ値が渡る。3D を回すと図と文言が一斉に追従する。
+  /// 地点への保存は明示ボタンに分けてある（覗き回しただけで登録値が変わると困るため）
+  @State private var viewAzimuth: Double
+  @State private var viewPitch: Double = 24
+
+  /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
+  /// 計算し直していると、自動再生が目に見えて重くなる
+  @State private var dailyConditions: [SunCondition] = []
+  @State private var sunTimes = SunTimes(sunrise: nil, sunset: nil)
+  @State private var goldenHourWindows: [DateInterval] = []
+
+  /// 自動再生の 1 ステップ。0.25 時間 × 96 ステップで 1 日をおよそ 9 秒で回る
+  private let playbackStep: Double = 0.25
+  private let playbackInterval: Duration = .milliseconds(90)
 
   init(spot: ShootingSpot) {
     self.spot = spot
@@ -22,6 +48,7 @@ struct InteractiveSimulatorView: View {
     _selectedHour = State(initialValue: Double(h) + Double(m) / 60.0)
     _selectedMonth = State(initialValue: cal.component(.month, from: now))
     _selectedDay = State(initialValue: cal.component(.day, from: now))
+    _viewAzimuth = State(initialValue: spot.cameraAzimuth)
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
     _mapPosition = State(
       initialValue: .region(
@@ -47,16 +74,9 @@ struct InteractiveSimulatorView: View {
   }
 
   private var currentDate: Date {
-    let year = Calendar.current.component(.year, from: Date())
-    var c = DateComponents()
-    c.year = year
-    c.month = selectedMonth
-    c.day = min(selectedDay, maxDayForMonth)
     let totalMin = Int(selectedHour * 60)
-    c.hour = totalMin / 60
-    c.minute = totalMin % 60
-    c.second = 0
-    return Calendar.current.date(from: c) ?? Date()
+    return Calendar.current.date(
+      byAdding: .minute, value: totalMin, to: dayStart) ?? dayStart
   }
 
   private var dayStart: Date {
@@ -71,36 +91,32 @@ struct InteractiveSimulatorView: View {
     return Calendar.current.date(from: c) ?? Date()
   }
 
-  private var dailyConditions: [SunCondition] {
-    (0..<96).compactMap { i in
-      guard let t = Calendar.current.date(byAdding: .minute, value: i * 15, to: dayStart) else {
-        return nil
-      }
-      let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: t)
-      return SunConditionCalculator.condition(
-        latitude: spot.latitude, longitude: spot.longitude,
-        date: t, cloudCover: nearest?.cloudCover,
-        precipitationProbability: nearest?.precipitationProbability
-      )
-    }
-  }
-
-  private var sunTimes: SunTimes {
-    SolarCalculator.sunTimes(latitude: spot.latitude, longitude: spot.longitude, date: dayStart)
-  }
-
-  private var goldenHourWindows: [DateInterval] {
-    SolarCalculator.goldenHourWindows(
-      latitude: spot.latitude, longitude: spot.longitude, date: dayStart)
+  /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める
+  private var dayKey: String {
+    "\(selectedMonth)-\(min(selectedDay, maxDayForMonth))-\(spot.forecasts.count)"
   }
 
   private var condition: SunCondition {
-    let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
+    let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
     return SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude,
-      date: currentDate, cloudCover: nearest?.cloudCover,
-      precipitationProbability: nearest?.precipitationProbability
+      date: currentDate, cloudCover: forecast?.cloudCover,
+      precipitationProbability: forecast?.precipitationProbability
     )
+  }
+
+  /// 光の入射区分は 3D で見ている向きを基準に取る。3D を回すと順光・逆光の文言も追従し、
+  /// 「いまこの向きから撮ったらどうなるか」がそのまま読める
+  private var illumination: LightGeometry.Illumination {
+    LightGeometry.illumination(
+      cameraAzimuth: viewAzimuth,
+      sunAzimuth: condition.sunAzimuth,
+      sunElevation: condition.sunElevation)
+  }
+
+  /// 3D で回した向きが、地点に登録されたカメラ向きと違うか
+  private var hasUnsavedCameraAzimuth: Bool {
+    LightGeometry.angularDifference(viewAzimuth, spot.cameraAzimuth) >= 0.5
   }
 
   private var subjectEndCoord: CLLocationCoordinate2D {
@@ -112,12 +128,15 @@ struct InteractiveSimulatorView: View {
   var body: some View {
     NavigationStack {
       ScrollView {
-        VStack(spacing: 0) {
+        VStack(spacing: 14) {
+          sceneSection
+          summarySection
+          canvasSection
           mapSection
-          controlsSection
-          simulatorSection
         }
+        .padding(.bottom, 10)
       }
+      .safeAreaInset(edge: .bottom) { playbackBar }
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -136,10 +155,94 @@ struct InteractiveSimulatorView: View {
           }
         }
       }
+      .task(id: dayKey) { recomputeDay() }
+      .task(id: isPlaying) { await runPlayback() }
     }
   }
 
-  // MARK: - Map Section
+  // MARK: - 3D
+
+  /// 被写体への光の当たり方。俯瞰図が「どちらから」を示すのに対し、こちらは
+  /// 「面がどう照らされるか」を示す。両方を同じ時刻で並べることがこの画面の目的
+  private var sceneSection: some View {
+    Train3DScene(
+      subjectAzimuth: spot.subjectAzimuth,
+      sunAzimuth: condition.sunAzimuth,
+      sunElevation: condition.sunElevation,
+      cloudCover: condition.cloudCover,
+      viewAzimuth: $viewAzimuth,
+      viewPitch: $viewPitch
+    )
+    .frame(height: 260)
+    .background(
+      SkyPalette.backgroundGradient(
+        for: condition.sunElevation, cloudCover: condition.cloudCover)
+    )
+    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .overlay(alignment: .topLeading) { headingBadge }
+    .overlay(alignment: .bottomTrailing) { saveCameraButton }
+    .padding(.horizontal)
+  }
+
+  private var headingBadge: some View {
+    CameraHeadingBadge(azimuth: viewAzimuth)
+      .padding(10)
+  }
+
+  /// 覗き回しただけで登録値が変わっては困るので、保存は明示ボタンに分ける
+  @ViewBuilder
+  private var saveCameraButton: some View {
+    if hasUnsavedCameraAzimuth {
+      Button {
+        spot.cameraAzimuth = LightGeometry.normalizedAzimuth(viewAzimuth)
+        try? modelContext.save()
+      } label: {
+        Label("この向きをカメラ向きに", systemImage: "square.and.arrow.down")
+          .font(.caption2.bold())
+          .padding(.horizontal, 8)
+          .padding(.vertical, 5)
+          .background(.ultraThinMaterial, in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .padding(10)
+    }
+  }
+
+  // MARK: - Summary
+
+  private var summarySection: some View {
+    VStack(spacing: 8) {
+      SunConditionSummaryBar(condition: condition)
+
+      Label(
+        LightGeometry.description(illumination: illumination, cloudCover: condition.cloudCover),
+        systemImage: condition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
+      )
+      .font(.caption.bold())
+      .foregroundStyle(condition.isBelowHorizon ? .indigo : .orange)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.horizontal)
+  }
+
+  // MARK: - 俯瞰図
+
+  private var canvasSection: some View {
+    SimulatorCanvas(
+      genre: spot.genre,
+      subjectAzimuth: spot.subjectAzimuth,
+      // 3D で見ている向きをそのまま渡す。俯瞰図のカメラと画角の扇が 3D の視点に追従し、
+      // 「上の 3D で見ている絵を、真上から見るとこうなる」という関係になる
+      cameraAzimuth: viewAzimuth,
+      sunAzimuth: condition.sunAzimuth,
+      sunElevation: condition.sunElevation,
+      cloudCover: condition.cloudCover
+    )
+    .aspectRatio(1, contentMode: .fit)
+    .padding(.horizontal, 40)
+  }
+
+  // MARK: - Map
 
   private var mapSection: some View {
     Map(position: $mapPosition) {
@@ -164,119 +267,108 @@ struct InteractiveSimulatorView: View {
       MapCompass()
       MapScaleView()
     }
-    .frame(height: 230)
-  }
-
-  // MARK: - Simulator Section
-
-  private var simulatorSection: some View {
-    VStack(spacing: 12) {
-      SunConditionSummaryBar(condition: condition)
-        .padding(.horizontal)
-        .padding(.top, 14)
-
-      SimulatorCanvas(
-        genre: spot.genre,
-        subjectAzimuth: spot.subjectAzimuth,
-        cameraAzimuth: spot.cameraAzimuth,
-        sunAzimuth: condition.sunAzimuth,
-        sunElevation: condition.sunElevation,
-        cloudCover: condition.cloudCover
-      )
-      .aspectRatio(1, contentMode: .fit)
-      .padding(.horizontal, 24)
-    }
-    .padding(.bottom, 8)
-  }
-
-  // MARK: - Controls Section
-
-  private var controlsSection: some View {
-    VStack(spacing: 0) {
-      Divider()
-      Group {
-        // Date (month + day only)
-        HStack {
-          Label("日付", systemImage: "calendar")
-            .foregroundStyle(.primary)
-            .frame(width: 90, alignment: .leading)
-          Spacer()
-          HStack(spacing: 2) {
-            Picker("月", selection: $selectedMonth) {
-              ForEach(1...12, id: \.self) { m in
-                Text("\(m)月").tag(m)
-              }
-            }
-            .pickerStyle(.menu)
-            Picker("日", selection: $selectedDay) {
-              ForEach(1...maxDayForMonth, id: \.self) { d in
-                Text("\(d)日").tag(d)
-              }
-            }
-            .pickerStyle(.menu)
-          }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-
-        Divider().padding(.leading)
-
-        // Daily cloud chart
-        DailyCloudChart(
-          conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
-          goldenHourWindows: goldenHourWindows
-        )
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-
-        Divider().padding(.leading)
-
-        // Hour slider
-        VStack(alignment: .leading, spacing: 6) {
-          HStack {
-            Label("時刻", systemImage: "clock")
-            Spacer()
-            Text(timeString)
-              .font(.system(.body, design: .monospaced))
-              .foregroundStyle(.orange)
-            Text(currentDate.formatted(date: .omitted, time: .shortened))
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
-          Slider(value: $selectedHour, in: 0.0...23.75, step: 0.25)
-            .tint(.orange)
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-
-        Divider().padding(.leading)
-
-        // Sunrise / sunset info
-        HStack {
-          Label("日の出・日の入り", systemImage: "sunrise")
-            .foregroundStyle(.secondary)
-          Spacer()
-          if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
-            Text(
-              "\(sunrise.formatted(date: .omitted, time: .shortened)) / \(sunset.formatted(date: .omitted, time: .shortened))"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-          } else {
-            Text("なし")
-              .foregroundStyle(.secondary)
-              .font(.caption)
-          }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-      }
-      .font(.subheadline)
-    }
-    .background(.regularMaterial)
+    .frame(height: 210)
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     .padding(.horizontal)
-    .padding(.bottom, 16)
+  }
+
+  // MARK: - 下部固定の操作系
+
+  private var playbackBar: some View {
+    VStack(spacing: 8) {
+      HStack(spacing: 2) {
+        Picker("月", selection: $selectedMonth) {
+          ForEach(1...12, id: \.self) { m in Text("\(m)月").tag(m) }
+        }
+        .pickerStyle(.menu)
+        Picker("日", selection: $selectedDay) {
+          ForEach(1...maxDayForMonth, id: \.self) { d in Text("\(d)日").tag(d) }
+        }
+        .pickerStyle(.menu)
+
+        Spacer()
+
+        if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
+          Label(
+            "\(sunrise.formatted(date: .omitted, time: .shortened)) / \(sunset.formatted(date: .omitted, time: .shortened))",
+            systemImage: "sunrise"
+          )
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        } else {
+          Label("日の出入りなし", systemImage: "sunrise")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .font(.subheadline)
+
+      DailyCloudChart(
+        conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
+        goldenHourWindows: goldenHourWindows,
+        // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
+        onScrub: { isPlaying = false }
+      )
+
+      HStack(spacing: 12) {
+        Button {
+          isPlaying.toggle()
+        } label: {
+          Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
+            .font(.title)
+            .foregroundStyle(.orange)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPlaying ? "自動再生を止める" : "1日の光の変化を再生")
+
+        Slider(value: $selectedHour, in: 0.0...23.75, step: 0.25) { editing in
+          if editing { isPlaying = false }
+        }
+        .tint(.orange)
+
+        Text(timeString)
+          .font(.system(.body, design: .monospaced))
+          .foregroundStyle(.orange)
+          .frame(width: 56, alignment: .trailing)
+      }
+    }
+    .padding(.horizontal)
+    .padding(.vertical, 10)
+    .background(.regularMaterial)
+  }
+
+  // MARK: - 再生
+
+  /// 時刻を自動で送る。光の向き・影の長さ・空の色・3D の陰影・チャートのカーソルが
+  /// 一斉に動くことで、「時刻が変わると光がどう変わるか」を説明なしに見せる
+  private func runPlayback() async {
+    guard isPlaying else { return }
+    while !Task.isCancelled {
+      try? await Task.sleep(for: playbackInterval)
+      guard !Task.isCancelled, isPlaying else { return }
+      // 一日の終わりまで来たら頭に戻す（繰り返し眺められるようにする）
+      selectedHour = selectedHour >= 23.75 ? 0 : selectedHour + playbackStep
+    }
+  }
+
+  // MARK: - 日別の再計算
+
+  private func recomputeDay() {
+    let start = dayStart
+    let cal = Calendar.current
+    dailyConditions = (0..<96).compactMap { index in
+      guard let time = cal.date(byAdding: .minute, value: index * 15, to: start) else { return nil }
+      let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: time)
+      return SunConditionCalculator.condition(
+        latitude: spot.latitude, longitude: spot.longitude,
+        date: time, cloudCover: forecast?.cloudCover,
+        precipitationProbability: forecast?.precipitationProbability
+      )
+    }
+    sunTimes = SolarCalculator.sunTimes(
+      latitude: spot.latitude, longitude: spot.longitude, date: start)
+    goldenHourWindows = SolarCalculator.goldenHourWindows(
+      latitude: spot.latitude, longitude: spot.longitude, date: start)
   }
 
   // MARK: - Helpers

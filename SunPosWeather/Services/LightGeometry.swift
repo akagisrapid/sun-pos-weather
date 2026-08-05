@@ -110,6 +110,19 @@ enum LightGeometry {
     return .sunlit(incidence(cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth))
   }
 
+  /// 方位を 0..<360 に畳む。3D をぐるぐる回すと角度が範囲外へ出ていくため、
+  /// 保存前・比較前にこれを通す
+  static func normalizedAzimuth(_ azimuth: Double) -> Double {
+    let value = azimuth.truncatingRemainder(dividingBy: 360)
+    return value < 0 ? value + 360 : value
+  }
+
+  /// 2 つの方位の差を 0...180 で返す。359° と 1° の差は 2° であって 358° ではない
+  static func angularDifference(_ lhs: Double, _ rhs: Double) -> Double {
+    let diff = abs(normalizedAzimuth(lhs) - normalizedAzimuth(rhs))
+    return min(diff, 360 - diff)
+  }
+
   /// カメラの向きを 0° としたときの太陽の相対方位を -180...180 で返す。
   /// 正がカメラから見て右手側、負が左手側
   static func relativeBearing(cameraAzimuth: Double, sunAzimuth: Double) -> Double {

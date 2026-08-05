@@ -1,0 +1,130 @@
+import RealityKit
+import SwiftUI
+
+/// 被写体への光の当たり方を見る 3D シーン。
+///
+/// `TrainLight3DSimulatorView`（単独の全画面）と `InteractiveSimulatorView`（統合画面に
+/// インライン表示）の両方から使うため、画面ではなくシーンとして切り出してある。
+///
+/// **カメラは自前で持つ。** `.realityViewCameraControls(.orbit)` に任せると視点の方位を
+/// 読み取れず、「いまどの向きから見ているか」がアプリ側で分からなくなる。俯瞰図のカメラ位置や
+/// 順光・逆光の判定は `cameraAzimuth` に基づくので、3D の視点がそれと無関係に動くと、
+/// 同じ画面の中で二つの違うカメラを見せることになってしまう。ここでは視点の方位を
+/// `viewAzimuth` として外に出し、それが地点のカメラ向きそのものになる。
+///
+/// 直射光と天空光を分けてあるのが要点で、崩さないこと:
+/// - 天空光は真上から当てる。方向を持たせると太陽が作る影と競合し、時刻を変えても陰影が変わらなくなる
+/// - 直射光は天空光より一桁強く、影を必ず付ける。地面に落ちる影が「どちらから光が当たっているか」の主要な手がかり
+/// - 曇天では直射を大きく落とし、その分を天空光が拾う（＝影が出ない）
+struct Train3DScene: View {
+  let subjectAzimuth: Double
+  let sunAzimuth: Double
+  let sunElevation: Double
+  /// nil は予報なし。快晴と同じ光量で描かれるが、それを「快晴の予報がある」と
+  /// 読ませないための手がかりは、併置される俯瞰図とインフォバーが担う
+  let cloudCover: Int?
+
+  /// カメラが被写体を見ている方位（真北0°・時計回り）。**これが地点のカメラ向きの定義**。
+  /// 横ドラッグで変わり、俯瞰図のカメラ位置と光の入射判定に同じ値が渡る
+  @Binding var viewAzimuth: Double
+  /// 見下ろし角（度）。0 が水平、90 が真上。光の当たり方を見る画面なので既定は低めに取る
+  @Binding var viewPitch: Double
+
+  /// ドラッグ開始時点の視点。DragGesture の translation は開始点からの累積なので、
+  /// 開始時の値を覚えておかないと回転が加速していく
+  @State private var dragOrigin: (azimuth: Double, pitch: Double)?
+
+  /// 被写体を見込む距離。地面（6×6）と軌道（5.4）が収まる位置
+  private let orbitRadius: Double = 4.6
+  /// 注視点。列車の車体中心あたりの高さを見る
+  private let targetHeight: Float = 0.25
+
+  private static let cameraName = "orbitCamera"
+  private static let skyLightName = "skyLight"
+  private static let sunLightName = "sunLight"
+
+  var body: some View {
+    RealityView { content in
+      content.add(TrainSceneBuilder.buildScene())
+
+      // 天空光。真上から当てることで、太陽が作る影の向きを打ち消さないようにする。
+      // 夜間・曇天でも被写体が完全に沈まない最低限の明るさを担う。
+      let sky = Entity()
+      sky.name = Self.skyLightName
+      sky.components.set(DirectionalLightComponent())
+      sky.orientation = SunLightTransform.skylightRotation()
+      content.add(sky)
+
+      // 直射光。影を有効にしないと「どちらから光が当たっているか」が地面に出ない
+      let sun = Entity()
+      sun.name = Self.sunLightName
+      sun.components.set(DirectionalLightComponent())
+      sun.components.set(DirectionalLightComponent.Shadow())
+      sun.addChild(TrainSceneBuilder.buildSunMarker())
+      content.add(sun)
+
+      let camera = PerspectiveCamera()
+      camera.name = Self.cameraName
+      // 50° はおおよそ 43mm 相当。焦点距離を選べるようにするならここを可変にする
+      camera.camera.fieldOfViewInDegrees = 50
+      content.add(camera)
+    } update: { content in
+      guard let root = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
+        let track = root.findEntity(named: TrainSceneBuilder.trackName)
+      else { return }
+      // 列車だけでなく軌道ごと回す。レールが指定した進行方向に敷かれて見えるようにする
+      track.orientation = SunLightTransform.subjectRotation(azimuth: subjectAzimuth)
+
+      if let sky = content.entities.first(where: { $0.name == Self.skyLightName }) {
+        sky.components.set(
+          SunLightTransform.skylightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
+      }
+
+      if let sun = content.entities.first(where: { $0.name == Self.sunLightName }) {
+        sun.orientation = SunLightTransform.lightRotation(
+          sunAzimuth: sunAzimuth, sunElevation: sunElevation)
+        sun.components.set(
+          SunLightTransform.sunlightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
+        // 地平線下の太陽は見せない（地面より下に沈んだ球が透けて見えるのを防ぐ）
+        sun.findEntity(named: "sunMarker")?.isEnabled = sunElevation > 0
+      }
+
+      if let camera = content.entities.first(where: { $0.name == Self.cameraName }) {
+        let target = SIMD3<Float>(0, targetHeight, 0)
+        camera.look(at: target, from: cameraPosition, upVector: [0, 1, 0], relativeTo: nil)
+      }
+    }
+    .gesture(orbitGesture)
+  }
+
+  // MARK: - カメラ位置
+
+  /// 視点の方位・見下ろし角から、被写体を中心とした球面上のカメラ位置を求める。
+  ///
+  /// `viewAzimuth` は「カメラが向いている方位」なので、カメラ自体はその反対側に立つ
+  /// （北を向いて撮るなら、カメラは被写体の南にいる）。俯瞰図の `drawCamera` が
+  /// カメラを `cameraAzimuth + 180` の位置に描くのと同じ約束
+  private var cameraPosition: SIMD3<Float> {
+    // 方位からワールド方向への変換は SunLightTransform に集約してある。
+    // ここで独自に三角関数を書くと、北が Z+ か Z− かの取り違えが再発する
+    let direction = SunLightTransform.worldDirection(
+      azimuth: viewAzimuth + 180,
+      elevation: max(5, min(85, viewPitch)))
+    return direction * Float(orbitRadius)
+  }
+
+  // MARK: - 操作
+
+  private var orbitGesture: some Gesture {
+    DragGesture()
+      .onChanged { value in
+        let origin = dragOrigin ?? (viewAzimuth, viewPitch)
+        if dragOrigin == nil { dragOrigin = origin }
+        // 横は回り込み、縦は見下ろし角。画面を右へ払うと視点が左へ回る（地面を掴んで回す感覚）
+        viewAzimuth = LightGeometry.normalizedAzimuth(
+          origin.azimuth - Double(value.translation.width) * 0.4)
+        viewPitch = max(5, min(85, origin.pitch + Double(value.translation.height) * 0.3))
+      }
+      .onEnded { _ in dragOrigin = nil }
+  }
+}

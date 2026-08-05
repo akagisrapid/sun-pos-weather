@@ -1,6 +1,5 @@
 import CoreLocation
 import MapKit
-import RealityKit
 import SwiftData
 import SwiftUI
 
@@ -17,6 +16,9 @@ struct TrainLight3DSimulatorView: View {
   @State private var simulatedSubjectAzimuth: Double
   @State private var selectedHour: Double
   @State private var isSimulating = false
+  /// 3D で見ている向き＝カメラ向き。ここでも登録値には自動保存せず、明示ボタンに分ける
+  @State private var viewAzimuth: Double
+  @State private var viewPitch: Double = 24
   @Environment(\.modelContext) private var modelContext
   @Environment(\.dismiss) private var dismiss
 
@@ -24,6 +26,7 @@ struct TrainLight3DSimulatorView: View {
     self.spot = spot
     self.condition = condition
     _simulatedSubjectAzimuth = State(initialValue: spot.subjectAzimuth)
+    _viewAzimuth = State(initialValue: spot.cameraAzimuth)
     let cal = Calendar.current
     let h = cal.component(.hour, from: condition.time)
     let m = cal.component(.minute, from: condition.time)
@@ -47,10 +50,10 @@ struct TrainLight3DSimulatorView: View {
 
   /// 時刻スライダーの現在値に基づいて再計算した太陽・雲の状況
   private var currentCondition: SunCondition {
-    let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
+    let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
     return SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude, date: currentDate,
-      cloudCover: nearest?.cloudCover, precipitationProbability: nearest?.precipitationProbability
+      cloudCover: forecast?.cloudCover, precipitationProbability: forecast?.precipitationProbability
     )
   }
 
@@ -60,17 +63,23 @@ struct TrainLight3DSimulatorView: View {
     return String(format: "%02d:%02d", h, m)
   }
 
-  /// カメラ方位を基準にした、現在時刻の光の入射区分
+  /// 3D で見ている向きを基準にした、現在時刻の光の入射区分。
+  /// 視点を回すと順光・逆光の文言もそれに追従する
   private var illumination: LightGeometry.Illumination {
     LightGeometry.illumination(
-      cameraAzimuth: spot.cameraAzimuth,
+      cameraAzimuth: viewAzimuth,
       sunAzimuth: currentCondition.sunAzimuth,
       sunElevation: currentCondition.sunElevation)
   }
 
   /// シミュレーション中の向きが、地点に登録された向きと違うか
   private var hasUnsavedDirection: Bool {
-    abs(simulatedSubjectAzimuth - spot.subjectAzimuth) >= 0.5
+    LightGeometry.angularDifference(simulatedSubjectAzimuth, spot.subjectAzimuth) >= 0.5
+  }
+
+  /// 3D で回した視点が、地点に登録されたカメラ向きと違うか
+  private var hasUnsavedCameraAzimuth: Bool {
+    LightGeometry.angularDifference(viewAzimuth, spot.cameraAzimuth) >= 0.5
   }
 
   var body: some View {
@@ -137,22 +146,27 @@ struct TrainLight3DSimulatorView: View {
         subjectAzimuth: simulatedSubjectAzimuth,
         sunAzimuth: currentCondition.sunAzimuth,
         sunElevation: currentCondition.sunElevation,
-        // 予報が無い時刻は雲による減光を仮定しない（光量表現のみに使う値なので 0 で代替する）
-        cloudCover: currentCondition.cloudCover ?? 0
+        cloudCover: currentCondition.cloudCover,
+        viewAzimuth: $viewAzimuth,
+        viewPitch: $viewPitch
       )
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(
         SkyPalette.backgroundGradient(
-          for: currentCondition.sunElevation, cloudCover: currentCondition.cloudCover))
+          for: currentCondition.sunElevation, cloudCover: currentCondition.cloudCover)
+      )
+      .overlay(alignment: .topLeading) {
+        CameraHeadingBadge(azimuth: viewAzimuth)
+          .padding(10)
+      }
 
       VStack(spacing: 10) {
-        HStack {
+        HStack(spacing: 14) {
           Button {
             isSimulating = false
           } label: {
             Label("向きを変更", systemImage: "chevron.left")
           }
-          .font(.subheadline)
 
           Spacer()
 
@@ -162,11 +176,20 @@ struct TrainLight3DSimulatorView: View {
               spot.subjectAzimuth = simulatedSubjectAzimuth
               try? modelContext.save()
             } label: {
-              Label("この向きを地点に保存", systemImage: "square.and.arrow.down")
+              Label("進行方向を保存", systemImage: "square.and.arrow.down")
             }
-            .font(.subheadline)
+          }
+
+          if hasUnsavedCameraAzimuth {
+            Button {
+              spot.cameraAzimuth = LightGeometry.normalizedAzimuth(viewAzimuth)
+              try? modelContext.save()
+            } label: {
+              Label("カメラ向きを保存", systemImage: "camera.badge.ellipsis")
+            }
           }
         }
+        .font(.caption)
 
         HStack {
           // カメラから見て光がどちら側から来ているかを言葉でも示す（3D はカメラを自由に
@@ -190,7 +213,8 @@ struct TrainLight3DSimulatorView: View {
         SimulatorCanvas(
           genre: spot.genre,
           subjectAzimuth: simulatedSubjectAzimuth,
-          cameraAzimuth: spot.cameraAzimuth,
+          // 3D で見ている向きをそのまま渡し、俯瞰図のカメラを視点に追従させる
+          cameraAzimuth: viewAzimuth,
           sunAzimuth: currentCondition.sunAzimuth,
           sunElevation: currentCondition.sunElevation,
           cloudCover: currentCondition.cloudCover,
@@ -271,57 +295,5 @@ struct TrainLight3DSimulatorView: View {
     ctx.stroke(
       caret, with: .color(.white),
       style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-  }
-}
-
-// MARK: - 3D Scene
-
-private struct Train3DScene: View {
-  let subjectAzimuth: Double
-  let sunAzimuth: Double
-  let sunElevation: Double
-  let cloudCover: Int
-
-  var body: some View {
-    RealityView { content in
-      content.add(TrainSceneBuilder.buildScene())
-
-      // 天空光。真上から当てることで、太陽が作る影の向きを打ち消さないようにする。
-      // 夜間・曇天でも被写体が完全に沈まない最低限の明るさを担う。
-      let sky = Entity()
-      sky.name = "skyLight"
-      sky.components.set(DirectionalLightComponent())
-      sky.orientation = SunLightTransform.skylightRotation()
-      content.add(sky)
-
-      // 直射光。影を有効にしないと「どちらから光が当たっているか」が地面に出ない
-      let sun = Entity()
-      sun.name = "sunLight"
-      sun.components.set(DirectionalLightComponent())
-      sun.components.set(DirectionalLightComponent.Shadow())
-      sun.addChild(TrainSceneBuilder.buildSunMarker())
-      content.add(sun)
-    } update: { content in
-      guard let root = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
-        let track = root.findEntity(named: TrainSceneBuilder.trackName)
-      else { return }
-      // 列車だけでなく軌道ごと回す。レールが指定した進行方向に敷かれて見えるようにする
-      track.orientation = SunLightTransform.subjectRotation(azimuth: subjectAzimuth)
-
-      if let sky = content.entities.first(where: { $0.name == "skyLight" }) {
-        sky.components.set(
-          SunLightTransform.skylightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
-      }
-
-      if let sun = content.entities.first(where: { $0.name == "sunLight" }) {
-        sun.orientation = SunLightTransform.lightRotation(
-          sunAzimuth: sunAzimuth, sunElevation: sunElevation)
-        sun.components.set(
-          SunLightTransform.sunlightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
-        // 地平線下の太陽は見せない（地面より下に沈んだ球が透けて見えるのを防ぐ）
-        sun.findEntity(named: "sunMarker")?.isEnabled = sunElevation > 0
-      }
-    }
-    .realityViewCameraControls(.orbit)
   }
 }

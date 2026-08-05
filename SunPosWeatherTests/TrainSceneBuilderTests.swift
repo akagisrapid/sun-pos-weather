@@ -48,11 +48,69 @@ struct TrainSceneBuilderTests {
     for azimuth in [0.0, 45.0, 180.0, 270.0] {
       track.orientation = SunLightTransform.subjectRotation(azimuth: azimuth)
       let forward = worldForward(of: track)
-      let radians = Float(azimuth * .pi / 180)
-      #expect(abs(forward.x - sin(radians)) < 0.001)
-      #expect(abs(forward.z - cos(radians)) < 0.001)
+      let expected = SunLightTransform.worldDirection(azimuth: azimuth, elevation: 0)
+      #expect(simd_distance(forward, expected) < 0.001)
       // 水平回転のみ（軌道が傾かない）
       #expect(abs(forward.y) < 0.001)
+    }
+  }
+
+  /// **座標系の向きそのものを固定するテスト。**
+  ///
+  /// RealityKit は右手系なので、観察者の右手方向は「前方 × 上」で決まる。北を Z+ に置くと
+  /// 北を向いたときの右手が西になり、シーン全体が東西の鏡像になる。方位マーカーも列車も
+  /// 同じ定義を共有するため内部的には一貫して見え、「N の方を向く」ことだけは合っているので、
+  /// このテストが無いと鏡像に気付けない
+  @Test func northIsNegativeZSoThatEastIsOnTheRight() {
+    let north = SunLightTransform.worldDirection(azimuth: 0, elevation: 0)
+    let east = SunLightTransform.worldDirection(azimuth: 90, elevation: 0)
+    let up = SIMD3<Float>(0, 1, 0)
+
+    #expect(north.z < 0, "北は Z− でなければ東西が鏡像になる")
+    #expect(east.x > 0)
+
+    // 北を向いた観察者の右手（前方 × 上）が東を指すこと
+    let rightHand = simd_cross(north, up)
+    #expect(simd_distance(rightHand, east) < 0.001, "北を向いたとき右手が東を指していない")
+  }
+
+  @Test func sunRisesInTheEastAndClimbsUpward() {
+    // 東の空 30° にある太陽は、東かつ上の方向に見えるはず
+    let morningSun = SunLightTransform.worldDirection(azimuth: 90, elevation: 30)
+    #expect(morningSun.x > 0.8)
+    #expect(morningSun.y > 0.4)
+    #expect(abs(morningSun.z) < 0.001)
+  }
+
+  /// 進行方向が合っていても、上下や左右が反転していれば列車は裏返って見える。
+  /// `simd_quatf(from:to:)` は始点と終点が正反対（真南 180°）のとき回転軸が定まらず、
+  /// 水平回転ではなく X 軸まわりの反転を返すことがある
+  @Test func trackStaysUprightAtEveryAzimuth() throws {
+    let scene = TrainSceneBuilder.buildScene()
+    let track = try #require(scene.findEntity(named: TrainSceneBuilder.trackName))
+
+    for azimuth in stride(from: 0.0, to: 360.0, by: 15.0) {
+      track.orientation = SunLightTransform.subjectRotation(azimuth: azimuth)
+      let up = track.convert(direction: SIMD3<Float>(0, 1, 0), to: nil)
+      #expect(up.y > 0.999, "方位 \(azimuth)° で上下が反転した (up.y = \(up.y))")
+    }
+  }
+
+  /// 列車の前面（進行方向の矢印）がワールドで進行方向側に来ること。
+  /// モデルを組み替えたときに前後が入れ替わるのを防ぐ
+  @Test func trainFrontFacesTheDirectionOfTravel() throws {
+    let scene = TrainSceneBuilder.buildScene()
+    let track = try #require(scene.findEntity(named: TrainSceneBuilder.trackName))
+    let train = try #require(track.findEntity(named: TrainSceneBuilder.trainName))
+    let arrow = try #require(train.findEntity(named: "directionArrow"))
+
+    for azimuth in stride(from: 0.0, to: 360.0, by: 30.0) {
+      track.orientation = SunLightTransform.subjectRotation(azimuth: azimuth)
+      let forward = SunLightTransform.worldDirection(azimuth: azimuth, elevation: 0)
+      let offset = arrow.position(relativeTo: nil) - train.position(relativeTo: nil)
+      #expect(
+        simd_dot(offset, forward) > 0,
+        "方位 \(azimuth)° で進行方向の矢印が後ろ側に付いている")
     }
   }
 

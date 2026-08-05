@@ -87,16 +87,18 @@ enum TrainSceneBuilder {
   private static func buildCompassMarkers() -> Entity {
     let container = Entity()
     container.name = "compassMarkers"
-    // ワールド座標は Z+=北、X+=東
-    let cardinals: [(String, SIMD3<Float>, UIColor)] = [
-      ("N", [0, 0, 1], .systemRed),
-      ("E", [1, 0, 0], .white),
-      ("S", [0, 0, -1], .white),
-      ("W", [-1, 0, 0], .white),
+    // ワールド座標は X+=東、Z+=南（北が Z− である理由は SunLightTransform を参照）。
+    // 方位からの変換は一箇所に集約する
+    let cardinals: [(String, Double, UIColor)] = [
+      ("N", 0, .systemRed),
+      ("E", 90, .white),
+      ("S", 180, .white),
+      ("W", 270, .white),
     ]
     let distance = groundSize / 2 - 0.35
 
-    for (label, direction, color) in cardinals {
+    for (label, azimuth, color) in cardinals {
+      let direction = SunLightTransform.worldDirection(azimuth: azimuth, elevation: 0)
       let mesh = MeshResource.generateText(
         label,
         extrusionDepth: 0.01,
@@ -131,6 +133,10 @@ enum TrainSceneBuilder {
 
   /// 車体 + 屋根 + 前面窓 + 進行方向を示す矢印を、すべて車体の子として一体化する。
   /// 車体自体は軌道（trackName）の子なので、軌道を回せば列車も一緒に向きを変える。
+  ///
+  /// NOTE: このシーンはローカル +Z を進行方向としている（RealityKit の標準は −Z 前方）。
+  /// そのため**ローカル +X は進行方向の左側**になる（右手 = 前方 × 上 = −X）。
+  /// 左右非対称なものを足すときは向きを取り違えないこと。
   private static func buildTrain() -> ModelEntity {
     let bodyMaterial = SimpleMaterial(
       color: UIColor(red: 0.85, green: 0.85, blue: 0.9, alpha: 1), roughness: 0.3, isMetallic: false

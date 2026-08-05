@@ -48,6 +48,30 @@ struct LightGeometryTests {
     #expect(LightGeometry.relativeBearing(cameraAzimuth: 10, sunAzimuth: 350) == -20)
   }
 
+  // MARK: - 方位の正規化
+
+  @Test func azimuthWrapsIntoZeroToThreeSixty() {
+    // 3D を回し続けると角度が範囲外へ出ていくため、保存前に畳む
+    #expect(LightGeometry.normalizedAzimuth(370) == 10)
+    #expect(LightGeometry.normalizedAzimuth(-10) == 350)
+    #expect(LightGeometry.normalizedAzimuth(-370) == 350)
+    #expect(LightGeometry.normalizedAzimuth(0) == 0)
+  }
+
+  @Test func angularDifferenceTakesTheShortWayAround() {
+    // 359° と 1° の差は 2° であって 358° ではない
+    #expect(LightGeometry.angularDifference(359, 1) == 2)
+    #expect(LightGeometry.angularDifference(10, 350) == 20)
+    #expect(LightGeometry.angularDifference(90, 270) == 180)
+    #expect(LightGeometry.angularDifference(45, 45) == 0)
+  }
+
+  @Test func angularDifferenceIgnoresFullTurns() {
+    // 3D を一周回して戻ってきた視点は、登録値と「違う向き」ではない
+    #expect(LightGeometry.angularDifference(400, 40) == 0)
+    #expect(LightGeometry.angularDifference(-320, 40) == 0)
+  }
+
   // MARK: - 地平線下
 
   @Test func belowHorizonHasNoIncidence() {

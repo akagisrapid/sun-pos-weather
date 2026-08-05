@@ -35,20 +35,20 @@ struct SpotConditionCard: View {
   private var condition: SunCondition {
     switch preview {
     case .spot(let spot):
-      let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: dateTime)
+      let forecast = SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: dateTime)
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: dateTime,
-        cloudCover: nearest?.cloudCover,
-        precipitationProbability: nearest?.precipitationProbability
+        cloudCover: forecast?.cloudCover,
+        precipitationProbability: forecast?.precipitationProbability
       )
     case .coordinate(let coord):
       // 未登録の座標でもその場で取得した予報を使う。取得前・失敗時・予報範囲外は
       // nil のまま（0% ＝快晴ではない）
-      let nearest = SunConditionCalculator.nearestForecast(in: previewForecasts, at: dateTime)
+      let forecast = SunConditionCalculator.interpolatedForecast(in: previewForecasts, at: dateTime)
       return SunConditionCalculator.condition(
         latitude: coord.latitude, longitude: coord.longitude, date: dateTime,
-        cloudCover: nearest?.cloudCover,
-        precipitationProbability: nearest?.precipitationProbability
+        cloudCover: forecast?.cloudCover,
+        precipitationProbability: forecast?.precipitationProbability
       )
     }
   }

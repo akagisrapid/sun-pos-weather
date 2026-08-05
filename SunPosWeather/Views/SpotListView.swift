@@ -65,6 +65,13 @@ private struct SpotRow: View {
   let spot: ShootingSpot
   let condition: SunCondition
 
+  private var illumination: LightGeometry.Illumination {
+    LightGeometry.illumination(
+      cameraAzimuth: spot.cameraAzimuth,
+      sunAzimuth: condition.sunAzimuth,
+      sunElevation: condition.sunElevation)
+  }
+
   var body: some View {
     HStack(spacing: 12) {
       Image(systemName: spot.genre.icon)
@@ -94,16 +101,18 @@ private struct SpotRow: View {
       .frame(width: 36, height: 36)
 
       VStack(alignment: .trailing, spacing: 2) {
-        Text(condition.elevationPhaseLabel)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
+        // 一覧の主目的は「いまこの地点はどんな光か」。仰角や雲量の数字だけでは
+        // 他の Sun position 系アプリと同じ見え方になるため、光の向きと質を言葉で出す
+        IncidenceLabel(illumination: illumination, font: .caption2)
         HStack(spacing: 4) {
+          Text(condition.elevationPhaseLabel)
           Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
-            .font(.caption2)
           Text(condition.cloudCover.map { "\($0)%" } ?? "予報なし")
-            .font(.caption2)
         }
+        .font(.caption2)
         .foregroundStyle(.secondary)
+        .lineLimit(1)
+        ShadowSharpnessLabel(illumination: illumination, cloudCover: condition.cloudCover)
       }
     }
     .padding(.vertical, 2)

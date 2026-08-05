@@ -124,6 +124,13 @@ private struct ComparisonRow: View {
   @Binding var time: Date
   let onShowDetail: () -> Void
 
+  private var illumination: LightGeometry.Illumination {
+    LightGeometry.illumination(
+      cameraAzimuth: spot.cameraAzimuth,
+      sunAzimuth: condition.sunAzimuth,
+      sunElevation: condition.sunElevation)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
@@ -151,10 +158,14 @@ private struct ComparisonRow: View {
         .frame(width: 40, height: 40)
 
         VStack(alignment: .leading, spacing: 1) {
-          Text(condition.elevationPhaseLabel).font(.caption)
-          Text(String(format: "仰角 %.0f°", condition.sunElevation))
-            .font(.caption2)
-            .foregroundStyle(.secondary)
+          // 地点を横並びで比べる画面なので、比べる対象は仰角ではなく光の向きであるべき
+          IncidenceLabel(illumination: illumination)
+          Text(
+            "\(condition.elevationPhaseLabel) \(String(format: "%.0f°", condition.sunElevation))"
+          )
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
         }
 
         Spacer()
@@ -165,8 +176,9 @@ private struct ComparisonRow: View {
               .font(.caption2)
             Text(condition.cloudCover.map { "\($0)%" } ?? "予報なし").font(.caption2)
           }
+          .foregroundStyle(.secondary)
+          ShadowSharpnessLabel(illumination: illumination, cloudCover: condition.cloudCover)
         }
-        .foregroundStyle(.secondary)
 
         Button(action: onShowDetail) {
           Image(systemName: "chevron.right.circle")

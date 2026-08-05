@@ -48,27 +48,45 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 |---------|------|
 | `Services/SolarCalculator.swift` | NOAA 算法で太陽の方位角・仰角を計算。UTC 入力、`SolarPosition(azimuth:elevation:)` を返す。加えて `sunTimes(...)`（日の出・日の入り、二分法 `refineCrossing` で精緻化、白夜・極夜は nil）と `goldenHourWindows(...minElevation:maxElevation:)`（仰角の窓を 10 分刻みで走査。上下限が引数なので**負の仰角を渡せば薄明の窓も算出できる**） |
 | `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）と `syncAll`（複数地点を最大3並列、`cacheInterval` 判定つき、失敗地点を `[UUID: Error]` で返す）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `[ForecastSample]` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする |
-| `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ |
+| `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `interpolatedForecast`（前後1時間の線形補間、届かなければ `nearestForecast`）で解決する |
 | `Services/LightGeometry.swift` | カメラ方位と太陽方位から光の入射区分（順光・サイド光・逆光の8区分）と影の方位・長さを導く。**分類の呼び名であってスコアではない** |
-| `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（Z+=北、X+=東、Y+=上）へブリッジ。太陽光の向き・強度・色（低い太陽ほど橙）と、被写体の回転を担う。直射光 `sunlightComponent` と天空光 `skylightComponent` は**役割を分けてある**（下記） |
+| `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（**X+=東、Y+=上、Z+=南**）へブリッジ。太陽光の向き・強度・色（低い太陽ほど橙）と、被写体の回転を担う。方位→ワールド方向の変換は `worldDirection(azimuth:elevation:)` に集約（3D 側で三角関数を直接書かないこと）。直射光 `sunlightComponent` と天空光 `skylightComponent` は**役割を分けてある**（下記） |
 | `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで列車シーン（地面・方位マーカー・軌道・太陽マーカー）を組む。軌道 `trackName` は道床・枕木・レール・列車をまとめた入れ物で、**回転の適用対象はこれ**（列車だけ回すとレールが南北に固定されたままになる）。`rootName` / `trackName` は `TrainLight3DSimulatorView` の update クロージャから名前で引かれるので、変えるなら参照側も揃える |
 
 ### 予報の「無い」を 0 と混同しない
 
-`SunCondition.cloudCover` / `precipitationProbability` は **`Int?`**。`SunConditionCalculator.nearestForecast(...)` は該当時刻の予報が無い（forecasts が空、または最近傍でも tolerance = 1時間 を超えて離れている）とき **nil を返す**。
+`SunCondition.cloudCover` / `precipitationProbability` は **`Int?`**。`SunConditionCalculator.interpolatedForecast(...)` / `nearestForecast(...)` は該当時刻の予報が無い（forecasts が空、または最近傍でも tolerance = 1時間 を超えて離れている）とき **nil を返す**。
 
 予報は取得時点から7日先までしか無いのに日付選択に上限は無いため、この区別が無いと「3ヶ月先＝雲量 0%＝快晴」という誤情報が出る。太陽位置は任意の日付で正しく計算できる（風景・天体用途で必要）ので、日付選択を制限するのではなく **nil を「予報なし」と表示する**方針を採っている。
 
 `cloudIcon(_:)` / `cloudLabel(_:)` も `Int?` を受け、nil では `questionmark.circle` / 「予報なし」を返す。新しい表示を足すときは、nil を `?? 0` で潰さないこと。
 
+**画面が使う値は `interpolatedForecast`（前後1時間の予報の線形補間）。** 予報は1時間刻みだが、スライダーも自動再生も 15 分刻みで動くため、最近傍のままだと時刻を送る途中で雲量が階段状に飛び、それに連動する影の濃さ・空の色・3D の光量まで段付きで変わる。ただし補間するのは**前後どちらの予報も tolerance 以内にあるとき**だけ。予報範囲の端や欠測をまたいで補間すると根拠の無い中間値を作るので、片側しか無ければ `nearestForecast` に、どちらも遠ければ nil に落とす。
+
 ### 光の向きは「4つの手がかり」を重ねて伝える
 
 シミュレーターの目的は、時刻を動かしたときに **光の当たり方の変化が一目で分かる**こと。太陽マーカーを円周上で動かすだけでは変化が小さく読めなかったため、`SimulatorCanvas` は次を重ねて描いている。どれか1つを外すと途端に読めなくなるので、削るときは注意する。
 
-1. 空の色（`SkyPalette`、太陽仰角に連動。夜・薄明・ゴールデンタイム・日中で背景そのものが変わる）
+1. 空の色（`SkyPalette`、太陽仰角と雲量に連動。夜・薄明・ゴールデンタイム・日中で背景そのものが変わる）
 2. 被写体マーカーの明暗の塗り分け（太陽側の半円が明るい）
 3. 太陽の反対側へ伸びる影（`LightGeometry.shadowLengthRatio`、低い太陽ほど長い）
 4. 太陽から被写体へ向かう矢印つき平行光線
+
+### 雲量は「光の絵」そのものを変える
+
+太陽位置だけで図を描くと、雲量 50% の日も 100% の日もまったく同じ絵になり、天気は図の外の数字でしかなくなる。他の Sun position 系アプリと区別がつかなくなる原因がここにあったため、**雲量は上の 4 つすべてに効かせている**（`SimulatorCanvas` は `cloudCover: Int?` を必須引数で受け取る。デフォルト値を付けないのは、新しい呼び出し側が渡し忘れて快晴の絵を描くのを防ぐため）。
+
+強さの係数と区分は `LightGeometry` に集約してあり、**表現ごとに別々の数値を持たせないこと**:
+
+- `directSunFraction(cloudCover:)` — 直射光の残存割合（0.08...1）。影の濃さ・光線の不透明度・面の明暗・3D の直射光量がすべてこれを通る。2D と 3D で同じ時刻の光の強さが食い違わないよう、`SunLightTransform.sunlightComponent` も同じ関数を使う
+- `shadowSharpness(cloudCover:)` — `crisp` / `soft` / `absent` / `unknown` の 4 区分。**描画の閾値もこれを使う**。影を描くかどうかと、画面の文字が「影は出ない」と言うかどうかが別々の数値で決まっていると、絵と言葉が食い違う
+- `description(illumination:cloudCover:)` — 「順光 ・ 輪郭の柔らかい影」のような一続きの文言。俯瞰図のキャプションと 3D 画面が共有する。面の明暗（`faceDescription`）まで言うのは影が `crisp` のときだけ（曇天で「正面が全面的に照らされる」は嘘になる）
+
+**この語彙は一覧行・比較行にも出す**（`LightVocabularyLabels`）。40pt のサムネイルでは光の向きの気配しか伝わらず、仰角と雲量の数字だけが並ぶ行は他の Sun position 系アプリと同じ見た目になる。行に出すときも文言は `LightGeometry` から取り、**別の言い回しを作らないこと**（行と詳細画面で呼び方が違うと、同じ状態を指しているのか読み手に分からなくなる）。太陽が地平線下のときは影の話をしない — 直射光が無いのに「くっきりした影」と言うのは嘘なので、`ShadowSharpnessLabel` は `Illumination` を受けて自分で何も描かない。
+
+`cloudCover` が nil（予報なし）のときは減衰を仮定できないため快晴と同じ絵になる。**それを「快晴の予報がある」と読ませないため、円盤の縁を破線にし、文言は「影の出方は不明」と言う。** 絵は仮に描くしかないが、言葉なら分からないと言える。
+
+雲量による見え方の違いは実機では確かめにくい（その日の予報に曇天の時刻が無ければ晴れの絵しか出ない）。`SimulatorCanvas.swift` 末尾の `#Preview「雲量による見え方の違い」` に 0 / 40 / 70 / 100 / 予報なし を並べてあるので、描画を変えたらそこで確認する。
 
 **`SimulatorCanvas` の中心は被写体**（カメラではない）。カメラは「カメラ方位の逆方向」に置き、画角を扇で描く。カメラを中心に据えるとカメラ・被写体・太陽の三者関係が潰れて順光・逆光が読めなくなる。
 
@@ -90,19 +108,61 @@ ContentView (TabView)
 ├── SpotListView               地点一覧。現在時刻の状況を各行に表示
 │   └── SpotDetailView         日付選択・天気取得ボタン・時間別の状況一覧
 │       ├── ConditionRowView   1時間ごとの状況1行
-│       └── InteractiveSimulatorView  地図＋日別雲量チャート＋月日・時刻スライダーの対話ビュー
+│       └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面
 └── ComparisonView             全地点を同一日付で横並び比較。行ごとに時刻を指定（spot.targetHour に永続化）
 
 共有コンポーネント:
 ├── SimulatorCanvas            俯瞰の光線シミュレーター図（SwiftUI Canvas）。.full / .compact の2スタイル
-├── SkyPalette                 太陽仰角 → 空の色。俯瞰図の円盤と3D画面の背景で共有
+├── SkyPalette                 太陽仰角＋雲量 → 空の色。俯瞰図の円盤と3D画面の背景で共有
 ├── SunConditionSummaryBar     仰角・フェーズ・雲量・降水確率を並べるインフォバー
+├── LightVocabularyLabels      一覧行・比較行に光の向き（IncidenceLabel）と質（ShadowSharpnessLabel）を言葉で出す
 ├── DailyCloudChart            1日の雲量推移（Swift Charts）。日の出・日の入り・ゴールデンタイム帯を重ね、ドラッグで時刻スクラブ
-└── TrainLight3DSimulatorView  被写体への光の当たり方を見る3D画面（RealityKit）。sheet で表示
+├── CameraHeadingBadge         3D に重ねる「いまどの向きから見ているか」の方位表示
+├── Train3DScene               被写体への光の当たり方を見る RealityKit シーン（画面ではなくシーン）。カメラは自前で持ち、視点方位を Binding で外に出す
+└── TrainLight3DSimulatorView  進行方向を指定してから3Dを見る単独画面。sheet で表示
 ```
 
 - `SimulatorCanvas`（`Views/SimulatorCanvas.swift`）は `SpotListView` / `ConditionRowView` / `ComparisonView` / `InteractiveSimulatorView` / `TrainLight3DSimulatorView` の5箇所から使う
 - `TrainLight3DSimulatorView` は2段階構成（Step 1: 被写体方位の指定 → Step 2: 3D）。Step 1 で動かした向きは **地点に自動保存しない**（「上りだったら」を試す操作で登録値が壊れないよう、保存は Step 2 の明示ボタンに分離してある）
+- `Train3DScene` を画面から切り出してあるのは、統合画面と単独画面の両方から同じシーンを使うため
+
+### 統合画面は「1本の時間軸」が要
+
+`InteractiveSimulatorView` は 3D・俯瞰図・雲量チャート・地図を**同じ時刻で同時に**見せる画面。以前は 3D が別 sheet で独自の時刻スライダーを持っていたため、光の当たり方と雲量の推移を突き合わせられなかった。この画面の価値は各要素の合計ではなく連動そのものにあるので、**要素ごとに別の時刻を持たせないこと。**
+
+- 操作系（日付・雲量チャート・時刻スライダー・再生ボタン）は `safeAreaInset(edge: .bottom)` で下部に固定する。時刻を動かしながら上の 3D と俯瞰図を見る画面なので、操作のたびにスクロールが要るのでは意味を成さない
+- 自動再生（`runPlayback`）は 0.25 時間ずつ 90ms 間隔で送り、1 日をおよそ 9 秒で回る。影が回り、空の色が変わり、3D の陰影とチャートのカーソルが同時に動く様子が、この画面の説明そのものになる
+- スライダーのドラッグ（`onEditingChanged`）とチャートのスクラブ（`DailyCloudChart.onScrub`）は再生を止める。止めないと送られる値とドラッグした値が奪い合う
+- 日別の 96 点は `@State` に持ち、`dayKey`（月日＋予報件数）が変わったときだけ再計算する。時刻を動かすたびに計算し直していると自動再生が目に見えて重くなる
+
+### 3D のワールド座標は「北が Z−」
+
+`X+=東、Y+=上、**Z+=南**`。北を Z+ に置いてはいけない。
+
+RealityKit は右手系で、観察者の右手方向は「前方 × 上」で決まる。北を Z+ にすると北を向いたときの右手が西になり、**シーン全体が東西の鏡像になる**。
+
+```
+Z+ = 北: (0,0,1) × (0,1,0) = (-1,0,0) = 西  ← 鏡像
+Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
+```
+
+方位マーカーも列車も太陽光も同じ変換を共有するため、間違っていても内部的には一貫して見え、「N と書かれた方を列車が向く」ことだけは合っている。**鏡像であることに気付けないのが厄介な点**なので、`TrainSceneBuilderTests.northIsNegativeZSoThatEastIsOnTheRight` で座標系そのものを固定してある。
+
+- 方位からワールド方向への変換は `SunLightTransform.worldDirection(azimuth:elevation:)` に集約する。カメラ位置もライトの向きも方位マーカーもこれを通すこと。各所で三角関数を書くと取り違えが再発する
+- 回転はヨー（Y 軸）とピッチ（X 軸）の合成で作る。`simd_quatf(from:to:)` は始点と終点が正反対のとき回転軸が定まらず、水平回転のはずが上下反転を返す。北が Z− になったことで**方位 0° がちょうどその正反対のケース**に当たる
+- シーンはローカル +Z を進行方向としている（RealityKit の標準は −Z 前方）。そのため**ローカル +X は進行方向の左**（右手 = 前方 × 上 = −X）。左右非対称なものを足すときは注意
+
+### カメラ向きは「3D で見ている方向」
+
+`spot.cameraAzimuth` は順光・逆光の判定基準であり、俯瞰図のカメラ位置と画角の扇もこれで描く。**その値を 3D の視点方位そのものとして定義してある。** 3D を回すと俯瞰図のカメラが動き、「順光 ・ くっきりした影」の文言も同時に変わる。
+
+かつては 3D が `.realityViewCameraControls(.orbit)` の自由回転で、`cameraAzimuth` とまったく無関係だった。同じ画面で二つの違うカメラを見せることになり、「カメラ向きを指定しているように見えて何も起きない」状態になっていた。
+
+- `Train3DScene` は `PerspectiveCamera` を自前で持ち、`viewAzimuth` / `viewPitch`（Binding）から球面座標でカメラ位置を決める。**`.realityViewCameraControls` は使わない** — 視点の方位を読み取れないため、これに任せた時点でアプリ側が「どちらから見ているか」を知る手段を失う
+- `viewAzimuth` は「カメラが向いている方位」。カメラ自体は反対側（`viewAzimuth + 180`）に立つ。俯瞰図の `drawCamera` と同じ約束にしてある
+- ドラッグ開始時の値を `dragOrigin` に退避すること。`DragGesture.translation` は開始点からの累積なので、退避しないと回転が加速する
+- **地点への保存は明示ボタンに分ける。** 覗き回しただけで登録値が変わると、現地で実測したカメラ向きが失われる（進行方向の保存を Step 2 の明示ボタンに分けてあるのと同じ理由）
+- 角度の比較には `LightGeometry.angularDifference` を使う。359° と 1° の差は 2° であって 358° ではない。3D は何周でも回せるので、素朴な減算では「変更あり」の判定が壊れる
 - `CLLocationCoordinate2D.offset(bearing:meters:)`（`Extensions.swift`）で方位＋距離から座標を算出し、地図上の被写体軸・太陽方位のラインを描画
 
 ### Notes

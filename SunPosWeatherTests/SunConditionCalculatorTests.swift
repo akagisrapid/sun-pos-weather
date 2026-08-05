@@ -84,6 +84,53 @@ struct SunConditionCalculatorTests {
     #expect(SunConditionCalculator.nearestForecast(in: [ForecastSample](), at: day) == nil)
   }
 
+  /// 予報は1時間刻み、俯瞰図と自動再生は15分刻み。最近傍のままだと雲量が階段状に飛び、
+  /// 影の濃さ・空の色・3D の光量まで一緒に段付きで変わる
+  @Test func forecastIsInterpolatedBetweenAdjacentHours() throws {
+    let spot = makeSpot()
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
+    let nextHour = cal.date(byAdding: .hour, value: 1, to: day)!
+    for (time, cloud, rain) in [(day, 20, 0), (nextHour, 80, 40)] {
+      let forecast = HourlyForecast(
+        time: time, cloudCover: cloud, precipitationProbability: rain)
+      forecast.spot = spot
+      spot.forecasts.append(forecast)
+    }
+
+    let quarter = cal.date(byAdding: .minute, value: 15, to: day)!
+    let atQuarter = try #require(
+      SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: quarter))
+    #expect(atQuarter.cloudCover == 35)
+    #expect(atQuarter.precipitationProbability == 10)
+
+    // 予報の時刻ちょうどでは、その予報の値がそのまま出る
+    let onTheHour = try #require(
+      SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: day))
+    #expect(onTheHour.cloudCover == 20)
+  }
+
+  /// 予報範囲の端や欠測をまたいで補間すると、根拠の無い中間値を作ってしまう。
+  /// 片側しか無ければ最近傍、どちらも遠ければ nil に落ちること
+  @Test func interpolationDoesNotBridgeGapsBeyondTolerance() {
+    let spot = makeSpot()
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
+    let nearTime = cal.date(byAdding: .minute, value: 20, to: day)!
+    let farTime = cal.date(byAdding: .hour, value: 6, to: day)!
+    for (time, cloud) in [(nearTime, 30), (farTime, 90)] {
+      let forecast = HourlyForecast(time: time, cloudCover: cloud, precipitationProbability: 0)
+      forecast.spot = spot
+      spot.forecasts.append(forecast)
+    }
+
+    // 手前に予報が無く、次の予報まで 6 時間空いている → 近い側の値をそのまま使う
+    #expect(
+      SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: day)?.cloudCover == 30)
+
+    // どちらの予報からも 1 時間以上離れた時刻は「予報なし」
+    let gap = cal.date(byAdding: .hour, value: 3, to: day)!
+    #expect(SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: gap) == nil)
+  }
+
   @Test func conditionForNoForecastsHasNilCloudCover() {
     let spot = makeSpot()
     let condition = SunConditionCalculator.condition(for: spot, at: Date())
