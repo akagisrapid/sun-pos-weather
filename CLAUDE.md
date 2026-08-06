@@ -35,7 +35,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 ## Architecture
 
 ### Data Layer (SwiftData)
-- `ShootingSpot` — 撮影地点（名前・座標・被写体方位・カメラ向き・ジャンル・目安時刻 `targetHour`・最終取得日時 `lastFetchedAt`）。`HourlyForecast` と cascade 関係
+- `ShootingSpot` — 撮影地点（名前・座標・被写体方位・カメラ向き・ジャンル・最終取得日時 `lastFetchedAt`）。`HourlyForecast` と cascade 関係
   - `subjectAzimuth` は旧 `trainAzimuth` を `@Attribute(originalName:)` でリネームしたもの
   - プロパティ追加は必ずデフォルト値付きにして軽量マイグレーションに収める（`genreRaw` のコメント参照）
 - `HourlyForecast` — WeatherKit から取得した1時間ごとの雲量・降水確率・視程・天気コード（今日から7日先まで）
@@ -50,7 +50,6 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 | `Services/SolarCalculator.swift` | NOAA 算法で太陽の方位角・仰角を計算。UTC 入力、`SolarPosition(azimuth:elevation:)` を返す。加えて `sunTimes(...)`（日の出・日の入り、二分法 `refineCrossing` で精緻化、白夜・極夜は nil）と `goldenHourWindows(...minElevation:maxElevation:)`（仰角の窓を 10 分刻みで走査。上下限が引数なので**負の仰角を渡せば薄明の窓も算出できる**） |
 | `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）と `syncAll`（複数地点を最大3並列、`cacheInterval` 判定つき、失敗地点を `[UUID: Error]` で返す）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `(fetchedAt, samples)` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする（`fetchedAt` はキャッシュ当時の時刻。呼び出し時刻を返すと1時間前のキャッシュを「たった今取得」と表示してしまう）。取得結果の書き込みは `store(_:into:context:)` に集約してあり、保存項目が増えたときに `refresh` と `syncAll` の片方だけ取りこぼすことがない |
 | `Services/ForecastCondition.swift` | 保存した WeatherKit の天気コード（rawValue）を表示用に戻す。文言は Apple のローカライズをそのまま使う（約40ケースを自前で和訳すると WeatherKit の追加に追従できず、同じ天気を別の言葉で呼ぶことになる） |
-| `Services/WeekLightGridBuilder.swift` | 同一地点の「7日 × 時刻」グリッドを組む。列の範囲 `daylightHours(...)` は週を通して太陽が出ている時間帯（前後1時間の余白つき）。24時間並べると大半が夜のマスになり、「6〜18時」の固定枠だと緯度と季節でずれる |
 | `Services/WeeklyForecastDigest.swift` | 時間別の予報を**日中（日の出〜日の入り）だけ**で日ごとに畳む。雲量は平均、降水確率は最大（平均だと「夕方だけ強く降る」日が均されて消える）。日中の予報が無い日はその日の全予報にフォールバックする |
 | `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `interpolatedForecast`（前後1時間の線形補間、届かなければ `nearestForecast`）で解決する |
 | `Services/LightGeometry.swift` | カメラ方位と太陽方位から光の入射区分（順光・サイド光・逆光の8区分）と影の方位・長さを導く。**分類の呼び名であってスコアではない** |
@@ -90,7 +89,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 
 - `clarity(visibilityMeters:)` — `clear` / `slightHaze` / `haze` / `fog` / `unknown`。**雲量とは別の変数**なので `ShadowSharpness` に混ぜない（雲は光の**強さ**を、視程は光の**届く距離**を決める。快晴でも遠景が白く霞む日がある）。`description` が視程に言及するのは実際に遠景が失われる `haze` / `fog` のときだけ — 抜けている日に毎回「遠景まで抜ける」と書いても情報にならず、霞んだ日の一言が埋もれる
 
-**この語彙は一覧行・比較行にも出す**（`LightVocabularyLabels`）。40pt のサムネイルでは光の向きの気配しか伝わらず、仰角と雲量の数字だけが並ぶ行は他の Sun position 系アプリと同じ見た目になる。行に出すときも文言は `LightGeometry` から取り、**別の言い回しを作らないこと**（行と詳細画面で呼び方が違うと、同じ状態を指しているのか読み手に分からなくなる）。太陽が地平線下のときは影の話をしない — 直射光が無いのに「くっきりした影」と言うのは嘘なので、`ShadowSharpnessLabel` は `Illumination` を受けて自分で何も描かない。
+**この語彙は一覧行にも出す**（`LightVocabularyLabels`）。40pt のサムネイルでは光の向きの気配しか伝わらず、仰角と雲量の数字だけが並ぶ行は他の Sun position 系アプリと同じ見た目になる。行に出すときも文言は `LightGeometry` から取り、**別の言い回しを作らないこと**（行と詳細画面で呼び方が違うと、同じ状態を指しているのか読み手に分からなくなる）。太陽が地平線下のときは影の話をしない — 直射光が無いのに「くっきりした影」と言うのは嘘なので、`ShadowSharpnessLabel` は `Illumination` を受けて自分で何も描かない。
 
 `cloudCover` が nil（予報なし）のときは減衰を仮定できないため快晴と同じ絵になる。**それを「快晴の予報がある」と読ませないため、円盤の縁を破線にし、文言は「影の出方は不明」と言う。** 絵は仮に描くしかないが、言葉なら分からないと言える。
 
@@ -113,46 +112,37 @@ ContentView (TabView)
 ├── SpotMapView                MapKit地図。タップで下部に SpotConditionCard を表示。太陽の方位を地図上に線で描画
 │   ├── SpotConditionCard      日時選択＋SunConditionSummaryBar。タップ座標の即時保存（quickSave）もここ
 │   └── SpotDirectionEditPanel 被写体軸/カメラ方向の編集パネル（sheet）。InteractiveSimulatorView へは NavigationLink で遷移
-├── SpotListView               地点一覧。現在時刻の状況を各行に表示
-│   └── SpotDetailView         日付選択・天気取得ボタン・時間別の状況一覧
-│       ├── ConditionRowView   1時間ごとの状況1行
-│       └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面
-└── ComparisonView             比べる軸を切り替える。「地点で比べる」＝全地点を同一日付で横並び（行ごとに時刻を指定、spot.targetHour に永続化）／「日で比べる」＝1地点の 7日×時刻グリッド（WeekLightGrid）
+└── SpotListView               地点一覧。先頭で日時を選び、**全地点を同じ日時で並べる**（＝地点の比較を兼ねる）
+    └── SpotDetailView         日付選択・天気取得ボタン・時間別の状況一覧
+        ├── ConditionRowView   1時間ごとの状況1行
+        └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面
 
 共有コンポーネント:
 ├── SimulatorCanvas            俯瞰の光線シミュレーター図（SwiftUI Canvas）。.full / .compact の2スタイル
 ├── SkyPalette                 太陽仰角＋雲量 → 空の色。俯瞰図の円盤と3D画面の背景で共有
 ├── SunConditionSummaryBar     仰角・フェーズ・雲量・視程・降水確率を並べるインフォバー（最大4セル）
 ├── WeeklyForecastStrip        週間予報を1日1チップで横並びにした帯。地図カードと地点詳細で日付を切り替える
-├── WeekLightGrid              1地点の 7日×時刻グリッド。色相＝入射区分・濃さ＝直射の強さ。マスから統合画面へ
 ├── ForecastFreshnessLabel     予報をいつ取得したかの表示（`lastFetchedAt`）
-├── LightVocabularyLabels      一覧行・比較行に光の向き（IncidenceLabel）と質（ShadowSharpnessLabel）を言葉で出す
+├── LightVocabularyLabels      一覧行に光の向き（IncidenceLabel）と質（ShadowSharpnessLabel）を言葉で出す
 ├── DailyCloudChart            1日の雲量推移（Swift Charts）。日の出・日の入り・ゴールデンタイム帯を重ね、ドラッグで時刻スクラブ
 ├── CameraHeadingBadge         3D に重ねる「いまどの向きから見ているか」の方位表示
 ├── Train3DScene               被写体への光の当たり方を見る RealityKit シーン（画面ではなくシーン）。カメラは自前で持ち、視点方位を Binding で外に出す
 └── TrainLight3DSimulatorView  進行方向を指定してから3Dを見る単独画面。sheet で表示
 ```
 
-- `SimulatorCanvas`（`Views/SimulatorCanvas.swift`）は `SpotListView` / `ConditionRowView` / `ComparisonView` / `InteractiveSimulatorView` / `TrainLight3DSimulatorView` の5箇所から使う
+- `SimulatorCanvas`（`Views/SimulatorCanvas.swift`）は `SpotListView` / `ConditionRowView` / `InteractiveSimulatorView` / `TrainLight3DSimulatorView` の4箇所から使う
 - `TrainLight3DSimulatorView` は2段階構成（Step 1: 被写体方位の指定 → Step 2: 3D）。Step 1 で動かした向きは **地点に自動保存しない**（「上りだったら」を試す操作で登録値が壊れないよう、保存は Step 2 の明示ボタンに分離してある）
 - `Train3DScene` を画面から切り出してあるのは、統合画面と単独画面の両方から同じシーンを使うため
 
-### 「7日 × 時刻」グリッドは 2 チャンネルで符号化する
+### 光の向きは日をまたいでも変わらない（比較タブを廃した理由）
 
-比較画面は地点を横に並べるだけで、**同じ地点の日をまたぐ比較ができなかった**。予報が7日あるのに、いつ行くかを決めるには日付を1日ずつ切り替えるしかなかった。`WeekLightGrid` はその面を一度に見せる。
+**1週間では太陽の方位はほとんど動かない。** 東京で7日後の同時刻を比べると、方位の差は 0.7〜4.4°（`SolarCalculator` で実測）。入射区分は 45° 刻みなので、区分が変わることはまず無い。
 
-1マスに載せるのは 2 つだけ:
+このため「日 × 時刻」で光の向きを面に並べても、色は列ごとに一定になり、実際に日ごとに変わるのは雲量だけになる。それは `WeeklyForecastStrip` がすでに見せているもので、7日×時刻グリッド（E-2）は事実上その焼き直しだった。**作る前に検算すること。**
 
-- **色相** = 入射区分（`Incidence.family` の 5 段階）。順光→逆光は太陽とカメラのなす角が 180°→0° と単調に変わる**順序のある**量なので、暖色→寒色のグラデーションに対応させられる
-- **濃さ** = `directSunFraction`（雲が多いほど淡い）
+同じ理由で比較タブも廃止した。行の中身が一覧とほぼ同じで、違いは日時を指定できることだけだったため、`SpotListView` の先頭に日時のピッカーを置いて一覧そのものを比較にしてある。
 
-制約が3つある。崩さないこと:
-
-1. **緑と赤を使わない。** その2色は「良い/悪い」と読まれる。順序のある色ではあっても順位ではない（順光を求める人も逆光を求める人もいる）
-2. **予報の無いマスは破線。** 淡い塗りは「曇り」を意味してしまうので、予報が無いことは色ではなく線種で言う
-3. 8 区分を 26pt のマスに塗り分けても読めないので、**左右の別だけを落として** 5 段階にする。左右は「どちら側から」の情報で、順光→逆光の順序とは直交するため、まとめても並びは壊れない
-
-グリッドは**並べ替えない**。「おすすめの日」を作った時点で誰かを誤導する。
+日をまたぐ比較に意味が出るのは**月・季節の単位**（順光が来る時期が変わる）。もし作るなら軸は日ではなく月で、雲量は予報が7日分しか無いので載せられない。
 
 ### 統合画面は「1本の時間軸」が要
 

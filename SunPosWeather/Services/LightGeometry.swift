@@ -35,22 +35,6 @@ enum LightGeometry {
       }
     }
 
-    /// 左右をまとめた区分。
-    ///
-    /// 一覧のセルのような小さな面では 8 区分を塗り分けても読めないので、
-    /// **左右の別だけを落として**5 段階にする。左右は「どちら側から」の情報であって
-    /// 光の強さの序列ではないため、まとめても順序の意味は壊れない
-    /// （順光 → 逆光 は太陽とカメラのなす角が 180° → 0° と単調に変わる並び）。
-    var family: IncidenceFamily {
-      switch self {
-      case .front: return .front
-      case .frontLeft, .frontRight: return .semiFront
-      case .sideLeft, .sideRight: return .side
-      case .backLeft, .backRight: return .semiBack
-      case .back: return .back
-      }
-    }
-
     /// 被写体のカメラ向きの面がどれだけ照らされるかを短く言い添える補足。
     /// 「良い/悪い」ではなく、面の明暗という事実だけを述べる
     var faceDescription: String {
@@ -90,29 +74,6 @@ enum LightGeometry {
       case .soft: return "輪郭の柔らかい影"
       case .absent: return "影は出ない"
       case .unknown: return "影の出方は不明"
-      }
-    }
-  }
-
-  /// 入射区分から左右の別を落とした 5 段階。
-  ///
-  /// `front` → `back` は太陽とカメラのなす角が 180° → 0° と単調に変わる**順序のある**並び。
-  /// 色の濃淡やグラデーションで符号化してよいのはこの順序性があるからで、
-  /// **良し悪しの順位ではない**（順光を求める人も逆光を求める人もいる）
-  enum IncidenceFamily: Int, CaseIterable {
-    case front
-    case semiFront
-    case side
-    case semiBack
-    case back
-
-    var label: String {
-      switch self {
-      case .front: return "順光"
-      case .semiFront: return "半順光"
-      case .side: return "サイド光"
-      case .semiBack: return "半逆光"
-      case .back: return "逆光"
       }
     }
   }

@@ -6,15 +6,42 @@ struct SpotListView: View {
   @Query(sort: \ShootingSpot.createdAt, order: .reverse) private var spots: [ShootingSpot]
 
   @State private var isSyncing = false
+  /// 一覧を読む基準の日時。**全地点に同じ日時を当てるので、一覧がそのまま地点の比較になる。**
+  /// かつては比較タブが別にあったが、行の中身は一覧とほぼ同じで、違いは日時を指定できることだけだった
+  @State private var referenceDate = Date()
 
   private var rows: [(spot: ShootingSpot, condition: SunCondition)] {
-    let now = Date()
-    return spots.map { (spot: $0, condition: SunConditionCalculator.condition(for: $0, at: now)) }
+    spots.map {
+      (spot: $0, condition: SunConditionCalculator.condition(for: $0, at: referenceDate))
+    }
+  }
+
+  /// 基準日時が現在からずれているか。ずれているときだけ「現在」に戻す導線を出す
+  private var isShiftedFromNow: Bool {
+    abs(referenceDate.timeIntervalSinceNow) > 60
   }
 
   var body: some View {
     NavigationStack {
       List {
+        Section {
+          DatePicker(
+            "日時", selection: $referenceDate, displayedComponents: [.date, .hourAndMinute]
+          )
+          .environment(\.locale, Locale(identifier: "ja_JP"))
+
+          if isShiftedFromNow {
+            Button {
+              referenceDate = Date()
+            } label: {
+              Label("現在の日時に戻す", systemImage: "clock.arrow.circlepath")
+                .font(.subheadline)
+            }
+          }
+        } footer: {
+          Text("すべての地点をこの日時で並べます。7日先までは雲量も反映されます")
+        }
+
         Section {
           ForEach(rows, id: \.spot.id) { row in
             NavigationLink(destination: SpotDetailView(spot: row.spot)) {

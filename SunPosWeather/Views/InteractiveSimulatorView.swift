@@ -41,11 +41,9 @@ struct InteractiveSimulatorView: View {
   private let playbackStep: Double = 0.25
   private let playbackInterval: Duration = .milliseconds(90)
 
-  /// - Parameter date: 開いたときに合わせる日時。比較グリッドのマスから「その日のその時刻」を
-  ///   開くために使う。省略時は現在時刻
-  init(spot: ShootingSpot, startingAt date: Date? = nil) {
+  init(spot: ShootingSpot) {
     self.spot = spot
-    let now = date ?? Date()
+    let now = Date()
     let cal = Calendar.current
     let h = cal.component(.hour, from: now)
     let m = cal.component(.minute, from: now)
