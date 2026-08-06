@@ -17,6 +17,9 @@ import SwiftUI
 /// - 直射光は天空光より一桁強く、影を必ず付ける。地面に落ちる影が「どちらから光が当たっているか」の主要な手がかり
 /// - 曇天では直射を大きく落とし、その分を天空光が拾う（＝影が出ない）
 struct Train3DScene: View {
+  /// 被写体の形を決める。風景に列車を出さないためのもので、シーン構築時にだけ使う
+  let genre: SpotGenre
+  /// 被写体の向き。風景（`subjectAxisLabel == nil`）では回転対象そのものが無いので使われない
   let subjectAzimuth: Double
   let sunAzimuth: Double
   let sunElevation: Double
@@ -36,8 +39,8 @@ struct Train3DScene: View {
 
   /// 被写体を見込む距離。地面（6×6）と軌道（5.4）が収まる位置
   private let orbitRadius: Double = 4.6
-  /// 注視点。列車の車体中心あたりの高さを見る
-  private let targetHeight: Float = 0.25
+  /// 注視点。被写体の高さの中心（全高はジャンルによらず `subjectHeight` に揃えてある）
+  private let targetHeight: Float = TrainSceneBuilder.subjectHeight / 2
 
   private static let cameraName = "orbitCamera"
   private static let skyLightName = "skyLight"
@@ -45,7 +48,7 @@ struct Train3DScene: View {
 
   var body: some View {
     RealityView { content in
-      content.add(TrainSceneBuilder.buildScene())
+      content.add(TrainSceneBuilder.buildScene(genre: genre))
 
       // 天空光。真上から当てることで、太陽が作る影の向きを打ち消さないようにする。
       // 夜間・曇天でも被写体が完全に沈まない最低限の明るさを担う。
@@ -69,11 +72,14 @@ struct Train3DScene: View {
       camera.camera.fieldOfViewInDegrees = 50
       content.add(camera)
     } update: { content in
-      guard let root = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
-        let track = root.findEntity(named: TrainSceneBuilder.trackName)
-      else { return }
-      // 列車だけでなく軌道ごと回す。レールが指定した進行方向に敷かれて見えるようにする
-      track.orientation = SunLightTransform.subjectRotation(azimuth: subjectAzimuth)
+      // 被写体の有無でライトの更新まで止めないこと。風景には回転対象が無いため、
+      // ここを 1 つの guard にまとめると太陽も空も動かないシーンになる
+      if let root = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
+        let subject = root.findEntity(named: TrainSceneBuilder.trackName)
+      {
+        // 列車・機体だけでなく軌道・滑走路ごと回す。レールが指定した進行方向に敷かれて見えるようにする
+        subject.orientation = SunLightTransform.subjectRotation(azimuth: subjectAzimuth)
+      }
 
       if let sky = content.entities.first(where: { $0.name == Self.skyLightName }) {
         sky.components.set(

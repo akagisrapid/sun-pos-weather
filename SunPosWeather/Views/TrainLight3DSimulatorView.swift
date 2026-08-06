@@ -15,7 +15,7 @@ struct TrainLight3DSimulatorView: View {
 
   @State private var simulatedSubjectAzimuth: Double
   @State private var selectedHour: Double
-  @State private var isSimulating = false
+  @State private var isSimulating: Bool
   /// 3D で見ている向き＝カメラ向き。ここでも登録値には自動保存せず、明示ボタンに分ける
   @State private var viewAzimuth: Double
   @State private var viewPitch: Double = 24
@@ -27,6 +27,10 @@ struct TrainLight3DSimulatorView: View {
     self.condition = condition
     _simulatedSubjectAzimuth = State(initialValue: spot.subjectAzimuth)
     _viewAzimuth = State(initialValue: spot.cameraAzimuth)
+    // 軸の概念が無いジャンル（風景）には指定する方位が無いので、Step 1 を飛ばして 3D へ直行する。
+    // `subjectAxisLabel == nil` は「その UI 自体を出さない」契約なので、
+    // 既定のラベルで代用して意味のない方位スライダーを見せない
+    _isSimulating = State(initialValue: spot.genre.subjectAxisLabel == nil)
     let cal = Calendar.current
     let h = cal.component(.hour, from: condition.time)
     let m = cal.component(.minute, from: condition.time)
@@ -105,8 +109,11 @@ struct TrainLight3DSimulatorView: View {
   private var directionPickerScreen: some View {
     VStack(spacing: 16) {
       HStack {
-        Label(spot.genre.subjectAxisLabel ?? "被写体方位", systemImage: spot.genre.subjectAxisIcon)
-          .font(.subheadline)
+        // この画面に来るのは軸を持つジャンルだけ（nil のジャンルは Step 1 を飛ばす）
+        if let axisLabel = spot.genre.subjectAxisLabel {
+          Label(axisLabel, systemImage: spot.genre.subjectAxisIcon)
+            .font(.subheadline)
+        }
         Spacer()
         Text(String(format: "%.0f°", simulatedSubjectAzimuth))
           .font(.system(.subheadline, design: .monospaced))
@@ -142,6 +149,7 @@ struct TrainLight3DSimulatorView: View {
   private var simulationScreen: some View {
     VStack(spacing: 0) {
       Train3DScene(
+        genre: spot.genre,
         subjectAzimuth: simulatedSubjectAzimuth,
         sunAzimuth: currentCondition.sunAzimuth,
         sunElevation: currentCondition.sunElevation,
@@ -161,10 +169,13 @@ struct TrainLight3DSimulatorView: View {
 
       VStack(spacing: 10) {
         HStack(spacing: 14) {
-          Button {
-            isSimulating = false
-          } label: {
-            Label("向きを変更", systemImage: "chevron.left")
+          // 軸を持たないジャンルは Step 1 自体が無いので、戻り先も出さない
+          if spot.genre.subjectAxisLabel != nil {
+            Button {
+              isSimulating = false
+            } label: {
+              Label("向きを変更", systemImage: "chevron.left")
+            }
           }
 
           Spacer()

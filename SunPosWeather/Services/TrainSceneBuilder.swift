@@ -1,30 +1,65 @@
 import RealityKit
 import UIKit
 
-/// アセットファイルを使わず、プリミティブ形状のみで列車シーンを組み立てる。
+/// アセットファイルを使わず、プリミティブ形状のみでジャンル別の被写体シーンを組み立てる。
+///
+/// 地面・方位マーカー・太陽マーカーは全ジャンル共通で、変わるのは被写体だけ。
 enum TrainSceneBuilder {
   /// ルートエンティティ名。RealityView の update クロージャがこの名前でシーンを再取得する。
   static let rootName = "sceneRoot"
-  /// 軌道（道床・枕木・レール・列車）をまとめたエンティティ名。
-  /// **`SunLightTransform.subjectRotation` の適用対象はこれ**。列車だけを回すと
-  /// レールが南北に固定されたまま列車が向きを変えてしまい、指定した進行方向に
-  /// 線路が敷かれているようには見えない。
+  /// **`SunLightTransform.subjectRotation` の適用対象**となる被写体の入れ物の名前。
+  ///
+  /// 鉄道なら軌道（道床・枕木・レール・列車）、飛行機なら滑走路と機体をまとめて指す。
+  /// 列車だけ・機体だけを回すとレールや滑走路が南北に固定されたままになり、指定した
+  /// 方位に線路や滑走路が敷かれているようには見えない。
+  ///
+  /// **風景ではこの名前のエンティティを作らない。** 軸の概念が無い（`subjectAxisLabel == nil`）
+  /// ジャンルには向ける方位が存在しないので、回せる入れ物を置かないことで表現する。
+  ///
+  /// NOTE: 値が `"track"` なのは鉄道から始めた名残（リネームは保留）。
   static let trackName = "track"
   /// 列車本体エンティティ名。軌道の子として一緒に回る。
   static let trainName = "train"
 
+  /// 被写体の全高（シーン単位）。**全ジャンルでこれに揃える。**
+  ///
+  /// シーンは実寸ではない（列車の長さ 1.0 単位、地面 6 単位）。ジャンル別に実寸で作ると
+  /// 山（数百 m）が地面に載らないので、シーンは無次元のまま高さだけを揃える。
+  ///
+  /// 揃える理由は影。`LightGeometry.shadowLengthRatio` は被写体高さの倍数（最大 6 倍）を
+  /// 返すため、高さがジャンルごとに違うと同じ仰角でも影の伸び方が変わり、「低い太陽ほど
+  /// 影が長い」という読みが壊れる。0.4 × 6 = 2.4 は地面の半径 3 に収まる。
+  ///
+  /// 実寸（メートル）は `SpotGenre.subjectHeightMeters` が別に持つ。
+  static let subjectHeight: Float = 0.4
+
   /// 地面の一辺。低い太陽では影が長く伸びるため、影が地面から外れない広さを取る
   private static let groundSize: Float = 6
-  /// 軌道の長さ。斜め（45°）に回しても地面からはみ出さない範囲に収める
+  /// 軌道・滑走路の長さ。斜め（45°）に回しても地面からはみ出さない範囲に収める
   private static let trackLength: Float = 5.4
 
-  static func buildScene() -> Entity {
+  /// ジャンルに対応した被写体でシーンを組む。
+  ///
+  /// **デフォルト値は付けない。** 新しい呼び出し側が渡し忘れて、風景の地点に列車を
+  /// 描いてしまうのを防ぐ（`SimulatorCanvas` の `cloudCover` と同じ理由）。
+  static func buildScene(genre: SpotGenre) -> Entity {
     let root = Entity()
     root.name = rootName
     root.addChild(buildGround())
     root.addChild(buildCompassMarkers())
-    root.addChild(buildTrack())
+    root.addChild(buildSubject(genre: genre))
     return root
+  }
+
+  /// ジャンル別の被写体。鉄道・飛行機・その他は `trackName` の入れ物に入って回転するが、
+  /// 風景だけは入れ物を持たない（向ける方位が無い）。
+  private static func buildSubject(genre: SpotGenre) -> Entity {
+    switch genre {
+    case .railway: return buildTrack()
+    case .aircraft: return buildRunway()
+    case .landscape: return buildMountains()
+    case .other: return buildFigure()
+    }
   }
 
   /// 軌道一式。これ自体を回すことで、レール・枕木・列車が揃って進行方向を向く。
@@ -153,6 +188,8 @@ enum TrainSceneBuilder {
     let roof = ModelEntity(
       mesh: .generateBox(width: 0.28, height: 0.05, depth: 0.9, cornerRadius: 0.02),
       materials: [roofMaterial])
+    // 列車で最も高い部分。ジャンル間で被写体の高さが揃っているかの基準として参照される
+    roof.name = "roof"
     roof.position = [0, 0.155, 0]
     body.addChild(roof)
 
@@ -174,6 +211,180 @@ enum TrainSceneBuilder {
     body.addChild(arrow)
 
     return body
+  }
+
+  // MARK: - 飛行機
+
+  /// 滑走路一式（舗装・センターライン・機体）。これ自体を回すことで滑走路方位を表す。
+  private static func buildRunway() -> Entity {
+    let runway = Entity()
+    runway.name = trackName
+    runway.addChild(buildPavement())
+    runway.addChild(buildCenterline())
+    runway.addChild(buildAircraft())
+    return runway
+  }
+
+  private static func buildPavement() -> ModelEntity {
+    let material = SimpleMaterial(
+      color: UIColor(white: 0.28, alpha: 1), roughness: 0.95, isMetallic: false)
+    // 幅は翼幅（1.1）より広く取る。実機も滑走路幅 45〜60m に対し翼幅 36m 程度で、
+    // 翼が舗装からはみ出すことはない
+    let entity = ModelEntity(
+      mesh: .generateBox(width: 1.4, height: 0.02, depth: trackLength),
+      materials: [material])
+    entity.name = "pavement"
+    entity.position = [0, 0.01, 0]
+    return entity
+  }
+
+  /// センターラインの破線。**枕木と同じく「軸の伸びる向き」を読ませる役**を担う。
+  /// 機体には進行方向の矢印を付けないため、滑走路がどちらへ伸びているかはこれが唯一の手がかり。
+  private static func buildCenterline() -> Entity {
+    let container = Entity()
+    container.name = "centerline"
+    let material = SimpleMaterial(color: .white, roughness: 0.9, isMetallic: false)
+    let spacing: Float = 0.5
+    let count = Int(trackLength / spacing)
+
+    for index in 0..<count {
+      let dash = ModelEntity(
+        mesh: .generateBox(width: 0.06, height: 0.005, depth: 0.28),
+        materials: [material])
+      dash.position = [0, 0.023, -trackLength / 2 + spacing * (Float(index) + 0.5)]
+      container.addChild(dash)
+    }
+    return container
+  }
+
+  /// 機体。ローカル +Z が機首。
+  ///
+  /// **進行方向の矢印は付けない**（`SpotGenre.showsDirectionArrow` が false）。滑走路は
+  /// 風向で運用方向が反転するため、機首の向きを 1 つに固定すると半分の日で嘘になる。
+  ///
+  /// 垂直尾翼を必ず入れること。機体で最も高く影の主発生源になり、主翼が胴体側面に落とす
+  /// 影の変化が「側面に光が回るか」という飛行機撮影の判断そのものになる。
+  private static func buildAircraft() -> Entity {
+    let aircraft = Entity()
+    aircraft.name = "aircraft"
+
+    let bodyMaterial = SimpleMaterial(
+      color: UIColor(white: 0.92, alpha: 1), roughness: 0.35, isMetallic: false)
+
+    // 円柱の軸（ローカル +Y）を機軸（+Z）へ倒す
+    let fuselage = ModelEntity(
+      mesh: .generateCylinder(height: 1.2, radius: 0.07), materials: [bodyMaterial])
+    fuselage.name = "fuselage"
+    fuselage.position = [0, 0.13, 0]
+    fuselage.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+    aircraft.addChild(fuselage)
+
+    // 翼幅が胴体長とほぼ同じなのは実機の比率どおり（B737-800 は全長 39.5m / 翼幅 35.8m）
+    let wing = ModelEntity(
+      mesh: .generateBox(width: 1.1, height: 0.015, depth: 0.28), materials: [bodyMaterial])
+    wing.name = "wing"
+    wing.position = [0, 0.11, -0.05]
+    aircraft.addChild(wing)
+
+    let finMaterial = SimpleMaterial(
+      color: UIColor(red: 0.2, green: 0.35, blue: 0.6, alpha: 1), roughness: 0.4, isMetallic: false)
+    // 上端が subjectHeight（0.4）付近に来る高さ。機体で最も高い部分
+    let fin = ModelEntity(
+      mesh: .generateBox(width: 0.015, height: 0.22, depth: 0.3), materials: [finMaterial])
+    fin.name = "verticalFin"
+    fin.position = [0, 0.28, -0.5]
+    aircraft.addChild(fin)
+
+    // 主翼（1.1）と見間違えない大きさに留める
+    let stabilizer = ModelEntity(
+      mesh: .generateBox(width: 0.42, height: 0.012, depth: 0.16), materials: [bodyMaterial])
+    stabilizer.name = "stabilizer"
+    stabilizer.position = [0, 0.18, -0.52]
+    aircraft.addChild(stabilizer)
+
+    // 脚。上端を胴体の下端（0.13 - 0.07 = 0.06）に合わせ、機体が宙に浮いて見えないようにする
+    let gearMaterial = SimpleMaterial(
+      color: UIColor(white: 0.25, alpha: 1), roughness: 0.6, isMetallic: false)
+    for offset in [
+      SIMD3<Float>(0, 0, 0.45), SIMD3<Float>(-0.16, 0, -0.1), SIMD3<Float>(0.16, 0, -0.1),
+    ] {
+      let gear = ModelEntity(
+        mesh: .generateCylinder(height: 0.06, radius: 0.012), materials: [gearMaterial])
+      gear.position = offset + [0, 0.03, 0]
+      aircraft.addChild(gear)
+    }
+
+    return aircraft
+  }
+
+  // MARK: - 風景
+
+  /// 山塊（主峰＋副峰）。**`trackName` を付けないので回転の対象にならない。**
+  /// 風景は軸の概念を持たない（`SpotGenre.subjectAxisLabel == nil`）ため、向ける方位が存在しない。
+  ///
+  /// 峰を 2 つ置くのは、単一の円錐だと時刻変化が「明るい斜面の回転」しか出ないため。
+  /// 主峰の影が副峰へ伸びることで、稜線が影に沈む/浮く変化が読める。
+  /// **副峰は東側**（西の太陽なら影は東へ伸びる。南西に置くと年間を通してほとんど掛からない）。
+  private static func buildMountains() -> Entity {
+    let container = Entity()
+    container.name = "mountains"
+    let material = SimpleMaterial(
+      color: UIColor(red: 0.36, green: 0.40, blue: 0.34, alpha: 1), roughness: 0.95,
+      isMetallic: false)
+
+    let mainPeak = ModelEntity(
+      mesh: .generateCone(height: subjectHeight, radius: 0.55), materials: [material])
+    mainPeak.name = "mainPeak"
+    // コーンはバウンディングボックスの中心が原点なので、半分持ち上げると底面が地面に着く
+    mainPeak.position = [0, subjectHeight / 2, 0]
+    container.addChild(mainPeak)
+
+    let subHeight: Float = 0.2
+    let subPeak = ModelEntity(
+      mesh: .generateCone(height: subHeight, radius: 0.3), materials: [material])
+    subPeak.name = "subPeak"
+    // 距離 0.7 は主峰の半径 0.55 + 副峰の半径 0.3 より小さいので、裾が重なって稜線がつながる
+    subPeak.position =
+      SunLightTransform.worldDirection(azimuth: 90, elevation: 0) * 0.7 + [0, subHeight / 2, 0]
+    container.addChild(subPeak)
+
+    return container
+  }
+
+  // MARK: - その他
+
+  /// 汎用の被写体。頭を球にするのは、軸対称で光の向きが最も滑らかに読める形だから
+  /// （俯瞰図の被写体マーカーが円の半円塗り分けなのと同じ発想を 3D でそのまま見せられる）。
+  private static func buildFigure() -> Entity {
+    let container = Entity()
+    container.name = trackName
+
+    let bodyMaterial = SimpleMaterial(
+      color: UIColor(red: 0.78, green: 0.76, blue: 0.72, alpha: 1), roughness: 0.6,
+      isMetallic: false)
+
+    let torso = ModelEntity(
+      mesh: .generateCylinder(height: 0.26, radius: 0.07), materials: [bodyMaterial])
+    torso.name = "torso"
+    torso.position = [0, 0.13, 0]
+    container.addChild(torso)
+
+    // 胴の上端（0.26）に球の下端を合わせる
+    let head = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [bodyMaterial])
+    head.name = "head"
+    head.position = [0, 0.32, 0]
+    container.addChild(head)
+
+    // 正面（ローカル +Z）を示す矢印。列車の進行方向インジケータと同じ約束
+    let arrowMaterial = SimpleMaterial(color: .orange, roughness: 0.5, isMetallic: false)
+    let arrow = ModelEntity(
+      mesh: .generateCone(height: 0.15, radius: 0.06), materials: [arrowMaterial])
+    arrow.name = "directionArrow"
+    arrow.position = [0, 0.42, 0.25]
+    arrow.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+    container.addChild(arrow)
+
+    return container
   }
 
   /// 空に浮かぶ太陽の見た目。太陽光エンティティの子として +Z 側（＝太陽の方向）に置くことで、
