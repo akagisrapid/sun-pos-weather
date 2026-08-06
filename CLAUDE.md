@@ -54,7 +54,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 | `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `interpolatedForecast`（前後1時間の線形補間、届かなければ `nearestForecast`）で解決する |
 | `Services/LightGeometry.swift` | カメラ方位と太陽方位から光の入射区分（順光・サイド光・逆光の8区分）と影の方位・長さを導く。**分類の呼び名であってスコアではない** |
 | `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（**X+=東、Y+=上、Z+=南**）へブリッジ。太陽光の向き・強度・色（低い太陽ほど橙）と、被写体の回転を担う。方位→ワールド方向の変換は `worldDirection(azimuth:elevation:)` に集約（3D 側で三角関数を直接書かないこと）。直射光 `sunlightComponent` と天空光 `skylightComponent` は**役割を分けてある**（下記） |
-| `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで列車シーン（地面・方位マーカー・軌道・太陽マーカー）を組む。軌道 `trackName` は道床・枕木・レール・列車をまとめた入れ物で、**回転の適用対象はこれ**（列車だけ回すとレールが南北に固定されたままになる）。`rootName` / `trackName` は `TrainLight3DSimulatorView` の update クロージャから名前で引かれるので、変えるなら参照側も揃える |
+| `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで**ジャンル別の**被写体シーンを組む（地面・方位マーカー・太陽マーカーは共通、被写体だけが変わる）。`buildScene(genre:)` にデフォルト値は付けない（渡し忘れて風景に列車を描くのを防ぐ）。`trackName` は**回転の適用対象となる被写体の入れ物**で、鉄道なら軌道、飛行機なら滑走路と機体をまとめて指す（列車・機体だけ回すとレールや滑走路が南北に固定されたままになる）。値が `"track"` なのは鉄道から始めた名残。`rootName` / `trackName` は `Train3DScene` の update クロージャから名前で引かれるので、変えるなら参照側も揃える。詳細は下記「3D の被写体はジャンルで変わる」 |
 
 ### 予報の「無い」を 0 と混同しない
 
@@ -105,6 +105,18 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 - 曇天では直射を大きく落とし、その分を天空光が拾う（＝影が出ない）。実際の曇りの見え方に一致する
 - 地面の方位マーカー（N は赤）は、カメラを自由に回せる 3D で方角を見失わないために必要
 - 進行方向の回転は**軌道（`trackName`）ごと**に掛ける。道床・枕木・レール・列車を同じ入れ物に入れてあるのはこのため
+
+### 3D の被写体はジャンルで変わる
+
+俯瞰図（`SimulatorCanvas`）はジャンルでアイコン・軸の描き方を出し分けているのに 3D が列車固定だと、**同じ統合画面の中で俯瞰図は山を描き 3D は列車を描く**ことになる。`TrainSceneBuilder.buildScene(genre:)` が鉄道＝軌道と列車 / 飛行機＝滑走路と機体 / 風景＝山塊 / その他＝簡易人型を出し分ける。
+
+**被写体の全高は全ジャンルで `subjectHeight`（0.4 単位）に揃える。** シーンは実寸ではない（列車の長さ 1.0 単位、地面 6 単位）ので、ジャンル別に実寸で作ると山が地面に載らない。揃える理由は影で、`LightGeometry.shadowLengthRatio` は被写体高さの倍数（最大 6 倍）を返すため、高さが違うと同じ仰角でも影の伸び方が変わり「低い太陽ほど影が長い」という読みが壊れる。実寸（メートル）は `SpotGenre.subjectHeightMeters` が別に持ち、**見た目とは切り離す**。
+
+- **風景は `trackName` の入れ物を作らない。** 軸の概念が無い（`subjectAxisLabel == nil`）ジャンルには向ける方位が存在しないので、回せる入れ物を置かないことで構造として表す。`Train3DScene` の update は被写体の有無とライトの更新を別々の分岐にすること — 1 つの `guard` にまとめると、風景で太陽も空も動かないシーンになる
+- 風景の山塊は主峰＋副峰の 2 つ。単一の円錐だと時刻変化が「明るい斜面の回転」しか出ないため、主峰の影が副峰へ伸びて稜線が沈む変化を作る。**副峰は東側**（西の太陽なら影は東へ伸びる。南西に置くと年間を通してほとんど掛からない）
+- 飛行機の機体に**進行方向の矢印は付けない**（`showsDirectionArrow == false`）。風向で運用滑走路が反転するため、機首の向きを 1 つに固定すると半分の日で嘘になる。軸の伸びる向きはセンターラインの破線が担う（枕木と同じ役）。垂直尾翼は機体で最も高く影の主発生源なので必ず入れる
+- その他の被写体は頭を球にする。軸対称で光の向きが最も滑らかに読め、俯瞰図の被写体マーカー（円の半円塗り分け）と同じものを 3D で見せられる
+- `TrainLight3DSimulatorView` の Step 1（進行方向の指定）は、軸を持たないジャンルでは飛ばして Step 2 へ直行する。`subjectAxisLabel` の nil を既定ラベルで代用して意味のない方位スライダーを出さないこと
 
 ### View Hierarchy
 ```

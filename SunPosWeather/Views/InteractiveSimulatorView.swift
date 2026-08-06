@@ -165,6 +165,7 @@ struct InteractiveSimulatorView: View {
   /// 「面がどう照らされるか」を示す。両方を同じ時刻で並べることがこの画面の目的
   private var sceneSection: some View {
     Train3DScene(
+      genre: spot.genre,
       subjectAzimuth: spot.subjectAzimuth,
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation,
