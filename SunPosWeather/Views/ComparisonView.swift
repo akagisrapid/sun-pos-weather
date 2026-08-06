@@ -9,10 +9,34 @@ struct ComparisonView: View {
   @State private var isSyncing = false
   @State private var selectedRow: SelectedRow?
 
+  /// 比べる軸。地点を横に並べるだけでは、予報が7日あっても「いつ行くか」が決められない
+  @State private var axis: ComparisonAxis = .spots
+  /// 日で比べるときの対象地点。nil のときは先頭の地点を使う
+  @State private var gridSpotID: UUID?
+  @State private var gridSelection: GridSelection?
+
+  private enum ComparisonAxis: String, CaseIterable {
+    case spots
+    case days
+
+    var label: String {
+      switch self {
+      case .spots: return "地点で比べる"
+      case .days: return "日で比べる"
+      }
+    }
+  }
+
   private struct SelectedRow: Identifiable {
     let id = UUID()
     let spot: ShootingSpot
     let condition: SunCondition
+  }
+
+  /// グリッドのマスから開く遷移先。地点と日時の組
+  private struct GridSelection: Hashable {
+    let spotID: UUID
+    let date: Date
   }
 
   private var rows: [(spot: ShootingSpot, condition: SunCondition)] {
@@ -23,21 +47,20 @@ struct ComparisonView: View {
     NavigationStack {
       List {
         Section {
-          DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
-        } footer: {
-          Text("地点ごとに時刻を指定すると、その時間帯の光線状況・雲量を確認できます")
-        }
-
-        Section {
-          ForEach(rows, id: \.spot.id) { row in
-            ComparisonRow(
-              spot: row.spot,
-              condition: row.condition,
-              time: timeBinding(for: row.spot)
-            ) {
-              selectedRow = SelectedRow(spot: row.spot, condition: row.condition)
+          Picker("比べる軸", selection: $axis) {
+            ForEach(ComparisonAxis.allCases, id: \.self) { axis in
+              Text(axis.label).tag(axis)
             }
           }
+          .pickerStyle(.segmented)
+          .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+        }
+
+        switch axis {
+        case .spots:
+          spotSections
+        case .days:
+          daySections
         }
       }
       .navigationTitle("比較")
@@ -61,7 +84,74 @@ struct ComparisonView: View {
         TrainLight3DSimulatorView(spot: row.spot, condition: row.condition)
           .presentationDetents([.large])
       }
+      .navigationDestination(item: $gridSelection) { selection in
+        if let spot = spots.first(where: { $0.id == selection.spotID }) {
+          // マスをタップしたら、その日時のまま統合画面へ。グリッドで見当を付けてから
+          // 光の当たり方を確かめる、という流れをそのまま繋ぐ
+          InteractiveSimulatorView(spot: spot, startingAt: selection.date)
+        }
+      }
     }
+  }
+
+  // MARK: - 地点で比べる
+
+  @ViewBuilder
+  private var spotSections: some View {
+    Section {
+      DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
+    } footer: {
+      Text("地点ごとに時刻を指定すると、その時間帯の光線状況・雲量を確認できます")
+    }
+
+    Section {
+      ForEach(rows, id: \.spot.id) { row in
+        ComparisonRow(
+          spot: row.spot,
+          condition: row.condition,
+          time: timeBinding(for: row.spot)
+        ) {
+          selectedRow = SelectedRow(spot: row.spot, condition: row.condition)
+        }
+      }
+    }
+  }
+
+  // MARK: - 日で比べる
+
+  private var gridSpot: ShootingSpot? {
+    spots.first { $0.id == gridSpotID } ?? spots.first
+  }
+
+  @ViewBuilder
+  private var daySections: some View {
+    if let spot = gridSpot {
+      Section {
+        Picker("地点", selection: Binding(get: { spot.id }, set: { gridSpotID = $0 })) {
+          ForEach(spots) { candidate in
+            Text(candidate.name).tag(candidate.id)
+          }
+        }
+
+        WeekLightGrid(days: gridDays(for: spot)) { cell in
+          gridSelection = GridSelection(spotID: spot.id, date: cell.date)
+        }
+        .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+      } footer: {
+        Text("マスをタップすると、その日時の光の当たり方を開きます。色は「\(spot.name)」に登録したカメラ向きが基準です")
+      }
+    }
+  }
+
+  /// グリッドの中身。7日 × 十数時刻の太陽位置は毎回計算しても軽いが、
+  /// 表示のたびに走らせる必要も無いので算出は一箇所にまとめる
+  private func gridDays(for spot: ShootingSpot) -> [WeekLightDay] {
+    let start = Date()
+    let hours = WeekLightGridBuilder.daylightHours(
+      latitude: spot.latitude, longitude: spot.longitude, from: start)
+    return WeekLightGridBuilder.days(
+      latitude: spot.latitude, longitude: spot.longitude, cameraAzimuth: spot.cameraAzimuth,
+      forecasts: spot.forecasts, from: start, hours: hours)
   }
 
   // MARK: - Condition / Time helpers

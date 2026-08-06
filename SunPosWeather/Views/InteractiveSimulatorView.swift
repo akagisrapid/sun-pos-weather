@@ -17,6 +17,8 @@ struct InteractiveSimulatorView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.modelContext) private var modelContext
 
+  /// 年も持つ。月日だけだと年末に翌年1月を選んだとき、今年の1月（＝過去）を指してしまう
+  @State private var selectedYear: Int
   @State private var selectedMonth: Int
   @State private var selectedDay: Int
   @State private var selectedHour: Double
@@ -39,13 +41,16 @@ struct InteractiveSimulatorView: View {
   private let playbackStep: Double = 0.25
   private let playbackInterval: Duration = .milliseconds(90)
 
-  init(spot: ShootingSpot) {
+  /// - Parameter date: 開いたときに合わせる日時。比較グリッドのマスから「その日のその時刻」を
+  ///   開くために使う。省略時は現在時刻
+  init(spot: ShootingSpot, startingAt date: Date? = nil) {
     self.spot = spot
-    let now = Date()
+    let now = date ?? Date()
     let cal = Calendar.current
     let h = cal.component(.hour, from: now)
     let m = cal.component(.minute, from: now)
     _selectedHour = State(initialValue: Double(h) + Double(m) / 60.0)
+    _selectedYear = State(initialValue: cal.component(.year, from: now))
     _selectedMonth = State(initialValue: cal.component(.month, from: now))
     _selectedDay = State(initialValue: cal.component(.day, from: now))
     _viewAzimuth = State(initialValue: spot.cameraAzimuth)
@@ -63,9 +68,8 @@ struct InteractiveSimulatorView: View {
   }
 
   private var maxDayForMonth: Int {
-    let year = Calendar.current.component(.year, from: Date())
     var c = DateComponents()
-    c.year = year
+    c.year = selectedYear
     c.month = selectedMonth
     if let d = Calendar.current.date(from: c) {
       return Calendar.current.range(of: .day, in: .month, for: d)?.count ?? 31
@@ -80,9 +84,8 @@ struct InteractiveSimulatorView: View {
   }
 
   private var dayStart: Date {
-    let year = Calendar.current.component(.year, from: Date())
     var c = DateComponents()
-    c.year = year
+    c.year = selectedYear
     c.month = selectedMonth
     c.day = min(selectedDay, maxDayForMonth)
     c.hour = 0
@@ -93,7 +96,7 @@ struct InteractiveSimulatorView: View {
 
   /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める
   private var dayKey: String {
-    "\(selectedMonth)-\(min(selectedDay, maxDayForMonth))-\(spot.forecasts.count)"
+    "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))-\(spot.forecasts.count)"
   }
 
   private var condition: SunCondition {
