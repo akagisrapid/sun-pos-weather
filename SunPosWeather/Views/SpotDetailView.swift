@@ -14,6 +14,11 @@ struct SpotDetailView: View {
     SunConditionCalculator.conditions(for: spot, on: selectedDate)
   }
 
+  private var weeklySummaries: [DailyForecastSummary] {
+    WeeklyForecastDigest.summaries(
+      from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude)
+  }
+
   var body: some View {
     List {
       Section {
@@ -37,6 +42,12 @@ struct SpotDetailView: View {
       Section {
         DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
 
+        // 日付ピッカーだけだと「どの日が晴れるか」を1日ずつ開いて確かめることになる
+        if !weeklySummaries.isEmpty {
+          WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $selectedDate)
+            .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+        }
+
         Button {
           Task { await fetchWeather() }
         } label: {
@@ -45,6 +56,8 @@ struct SpotDetailView: View {
             Spacer()
             if isLoading {
               ProgressView()
+            } else {
+              ForecastFreshnessLabel(lastFetchedAt: spot.lastFetchedAt)
             }
           }
         }
@@ -56,7 +69,8 @@ struct SpotDetailView: View {
             .font(.caption)
         }
       } header: {
-        Text("天気・スコア")
+        // かつてスコアを出していた名残の見出し。スコアは廃止済みなので天気だけを名乗る
+        Text("天気")
       }
 
       if !filteredConditions.isEmpty {

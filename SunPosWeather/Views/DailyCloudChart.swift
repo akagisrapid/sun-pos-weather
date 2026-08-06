@@ -6,6 +6,9 @@ struct DailyCloudChart: View {
   @Binding var selectedHour: Double
   let sunTimes: SunTimes
   let goldenHourWindows: [DateInterval]
+  /// チャートを直接つまんで時刻を変えたときに呼ばれる。自動再生を止めるために使う
+  /// （再生中にドラッグすると、送られる値とドラッグした値が奪い合いになる）
+  var onScrub: (() -> Void)?
 
   var body: some View {
     Chart {
@@ -77,6 +80,7 @@ struct DailyCloudChart: View {
                 guard x >= 0, x <= frame.width, let hour: Double = proxy.value(atX: x) else {
                   return
                 }
+                onScrub?()
                 selectedHour = min(23.75, max(0, (hour * 4).rounded() / 4))
               }
           )

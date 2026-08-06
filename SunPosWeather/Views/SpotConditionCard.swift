@@ -19,6 +19,8 @@ struct SpotConditionCard: View {
   @State private var isLoading = false
   /// 未登録座標のプレビュー用に取得した予報。地点として保存されるまで SwiftData には入れない
   @State private var previewForecasts: [ForecastSample] = []
+  /// プレビュー予報を取得した時刻。`ShootingSpot.lastFetchedAt` に相当するものが座標側には無いため持つ
+  @State private var previewFetchedAt: Date?
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
 
@@ -35,20 +37,16 @@ struct SpotConditionCard: View {
   private var condition: SunCondition {
     switch preview {
     case .spot(let spot):
-      let nearest = SunConditionCalculator.nearestForecast(in: spot.forecasts, at: dateTime)
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: dateTime,
-        cloudCover: nearest?.cloudCover,
-        precipitationProbability: nearest?.precipitationProbability
+        forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: dateTime)
       )
     case .coordinate(let coord):
       // 未登録の座標でもその場で取得した予報を使う。取得前・失敗時・予報範囲外は
       // nil のまま（0% ＝快晴ではない）
-      let nearest = SunConditionCalculator.nearestForecast(in: previewForecasts, at: dateTime)
       return SunConditionCalculator.condition(
         latitude: coord.latitude, longitude: coord.longitude, date: dateTime,
-        cloudCover: nearest?.cloudCover,
-        precipitationProbability: nearest?.precipitationProbability
+        forecast: SunConditionCalculator.interpolatedForecast(in: previewForecasts, at: dateTime)
       )
     }
   }
@@ -68,9 +66,34 @@ struct SpotConditionCard: View {
     return formatter.string(from: day)
   }
 
+  /// 週間予報の日別要約。地点を探している段階では「今週どの日に行けるか」が先に来る。
+  /// 登録済み地点は保存済みの forecasts、未登録座標はその場で取得したプレビューから畳む
+  private var weeklySummaries: [DailyForecastSummary] {
+    switch preview {
+    case .spot(let spot):
+      return WeeklyForecastDigest.summaries(
+        from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude)
+    case .coordinate(let coord):
+      return WeeklyForecastDigest.summaries(
+        from: previewForecasts, latitude: coord.latitude, longitude: coord.longitude)
+    }
+  }
+
+  /// 予報の取得時刻。未登録座標は取得できた時点で「たった今」に相当する
+  private var lastFetchedAt: Date? {
+    switch preview {
+    case .spot(let spot): return spot.lastFetchedAt
+    case .coordinate: return previewForecasts.isEmpty ? nil : previewFetchedAt
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       header
+
+      if !weeklySummaries.isEmpty {
+        WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day)
+      }
 
       HStack {
         Button {
@@ -88,6 +111,8 @@ struct SpotConditionCard: View {
             .presentationCompactAdaptation(.popover)
         }
         Spacer()
+        // 予報がいつ時点のものかは、雲量の数字と同じ場所で見えないと意味がない
+        ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
         Text(timeString)
           .font(.system(.body, design: .monospaced))
           .foregroundStyle(.orange)
@@ -129,10 +154,12 @@ struct SpotConditionCard: View {
       case .coordinate(let coord):
         // 別の座標の予報を残さないよう、取得前に必ず捨てる
         previewForecasts = []
+        previewFetchedAt = nil
         isLoading = true
-        previewForecasts =
-          (try? await WeatherService.previewForecast(
-            latitude: coord.latitude, longitude: coord.longitude)) ?? []
+        let result = try? await WeatherService.previewForecast(
+          latitude: coord.latitude, longitude: coord.longitude)
+        previewForecasts = result?.samples ?? []
+        previewFetchedAt = previewForecasts.isEmpty ? nil : result?.fetchedAt
         isLoading = false
       }
     }

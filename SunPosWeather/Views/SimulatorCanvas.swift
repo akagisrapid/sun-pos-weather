@@ -2,6 +2,22 @@ import SwiftUI
 
 // MARK: - Simulator Canvas
 
+/// 撮影地点を真上から見た光線図。
+///
+/// **中心は被写体**（列車・山など）で、カメラはそこから離れた位置に描かれる。
+/// カメラを中心に据えると「カメラ・被写体・太陽」の三者関係が潰れて、順光か逆光かが
+/// 読めなくなるため、被写体を主役にした配置にしている。
+///
+/// 「どちらから光が当たるか」は、次の 4 つを重ねて伝える:
+/// - 被写体マーカーの明暗の塗り分け（太陽側の半円が明るい）
+/// - 太陽の反対側へ伸びる影（長さは仰角、低い太陽ほど長い）
+/// - 太陽から被写体へ向かう矢印つき平行光線
+/// - 空の色（仰角に連動。夜・薄明・ゴールデンタイム・日中で背景そのものが変わる）
+///
+/// **雲量はこの 4 つすべてに効く**。太陽位置だけで描くと、雲量 50% の日も 100% の日も
+/// まったく同じ絵になり、天気は図の外の数字でしかなくなる。曇天では影が消え、光線の
+/// 方向感が失われ、被写体の明暗差が無くなる — その変化を図そのものに出すために
+/// `cloudCover` を受け取る。強さの係数は `LightGeometry.directSunFraction` に集約してある。
 struct SimulatorCanvas: View {
   enum Style {
     case full
@@ -13,176 +29,481 @@ struct SimulatorCanvas: View {
   let cameraAzimuth: Double
   let sunAzimuth: Double
   let sunElevation: Double
+  /// その時刻の雲量。nil は「予報なし」（＝快晴ではない）。デフォルト値を持たせていないのは、
+  /// 新しい呼び出し側が渡し忘れたまま快晴の絵を描いてしまうのを防ぐため
+  let cloudCover: Int?
   var style: Style = .full
 
   init(
     genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double,
-    sunAzimuth: Double, sunElevation: Double, style: Style = .full
+    sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, style: Style = .full
   ) {
     self.genre = genre
     self.subjectAzimuth = subjectAzimuth
     self.cameraAzimuth = cameraAzimuth
     self.sunAzimuth = sunAzimuth
     self.sunElevation = sunElevation
+    self.cloudCover = cloudCover
     self.style = style
+  }
+
+  private var isFull: Bool { style == .full }
+  private var isSunUp: Bool { sunElevation > 0 }
+
+  /// 直射光がどれだけ残るか（0.08...1）。影・光線・面の明暗はすべてこの割合から導く
+  private var directness: Double { LightGeometry.directSunFraction(cloudCover: cloudCover) }
+
+  /// 予報が無い時刻。光の質を仮定できないため快晴と同じ絵になる。
+  /// そのままでは「快晴の予報がある」と読めてしまうので、別の手がかりで未確定を示す
+  private var isForecastUnknown: Bool { cloudCover == nil }
+
+  /// 影と光線を描くかどうかの判断。キャプションの文言と同じ区分を使うことで、
+  /// 「影は出ない」と書いてあるのに影が描かれている、という食い違いを防ぐ。
+  /// 予報なしは快晴と同じ絵にする（未確定であることは破線の縁で示す）
+  private var sharpness: LightGeometry.ShadowSharpness {
+    let value = sharpnessForCaption
+    return value == .unknown ? .crisp : value
+  }
+
+  /// 文字で伝えるときの区分。絵と違って予報なしを快晴に潰さず、そのまま「不明」と言う。
+  /// 絵は仮に描くしかないが、言葉なら分からないと言えるため
+  private var sharpnessForCaption: LightGeometry.ShadowSharpness {
+    LightGeometry.shadowSharpness(cloudCover: cloudCover)
+  }
+
+  private var illumination: LightGeometry.Illumination {
+    LightGeometry.illumination(
+      cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth, sunElevation: sunElevation)
+  }
+
+  /// 描画の詳細度。同じ図を一覧行の 40pt サムネイルから全画面まで使い回すため、
+  /// 実際に得られた半径で要素を出し分ける。小さい枠にカメラや光線まで描くと
+  /// すべてが重なって、かえって何も読み取れなくなる。
+  private enum Detail {
+    /// 一覧行のサムネイル。明暗の面と影だけで方向を伝える
+    case thumbnail
+    /// 3D 画面下部などの中サイズ。カメラと光線まで描く
+    case standard
+    /// 全画面。方位ラベル・仰角・入射区分の文字も添える
+    case full
+  }
+
+  private func detail(for radius: CGFloat) -> Detail {
+    if isFull { return .full }
+    return radius < 26 ? .thumbnail : .standard
   }
 
   var body: some View {
     Canvas { ctx, size in
-      let center = CGPoint(x: size.width / 2, y: size.height / 2)
-      let radius = min(size.width, size.height) / 2 - (style == .full ? 20 : 6)
+      // 方位ラベル・仰角は円の内側に置くので、外側に確保するのは入射キャプションの分だけ
+      let captionSpace: CGFloat = isFull ? 26 : 0
+      let center = CGPoint(x: size.width / 2, y: (size.height - captionSpace) / 2)
+      let radius = min(size.width, size.height - captionSpace) / 2 - 3
+      guard radius > 8 else { return }
+      let detail = detail(for: radius)
 
-      drawCompassRose(ctx: ctx, center: center, radius: radius)
-      if let subjectAzimuth {
-        drawSubjectAxisLine(ctx: ctx, center: center, radius: radius, azimuth: subjectAzimuth)
+      drawSkyDisc(ctx: ctx, center: center, radius: radius)
+      if detail == .full {
+        drawCompassRose(ctx: ctx, center: center, radius: radius)
       }
-      drawSunRay(ctx: ctx, center: center, radius: radius)
-      drawSunIcon(ctx: ctx, center: center, radius: radius)
-      drawCameraIcon(ctx: ctx, center: center)
-      if style == .full {
-        drawElevationArc(ctx: ctx, size: size, elevation: sunElevation)
+      if isSunUp {
+        drawLightWash(ctx: ctx, center: center, radius: radius)
+      }
+      if let subjectAzimuth {
+        drawSubjectAxisLine(
+          ctx: ctx, center: center, radius: radius, azimuth: subjectAzimuth, detail: detail)
+      }
+      drawShadow(ctx: ctx, center: center, radius: radius)
+      if detail != .thumbnail {
+        drawCamera(ctx: ctx, center: center, radius: radius)
+      }
+      drawSubjectMarker(ctx: ctx, center: center, radius: radius)
+      if isSunUp && detail != .thumbnail {
+        drawSunRays(ctx: ctx, center: center, radius: radius, detail: detail)
+      }
+      drawSunIcon(ctx: ctx, center: center, radius: radius, detail: detail)
+      if detail == .full {
+        drawIncidenceCaption(ctx: ctx, size: size, center: center, radius: radius)
       }
     }
   }
 
-  // Compass background circle + N/S/E/W labels
-  private func drawCompassRose(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
-    // Background circle
+  // MARK: - Geometry helpers
+
+  /// 真北0°・時計回りの方位を、Canvas の角度（右方向が0、下方向が正）へ変換する
+  private func screenAngle(_ azimuth: Double) -> Double { (azimuth - 90) * .pi / 180 }
+
+  private func point(from center: CGPoint, azimuth: Double, distance: CGFloat) -> CGPoint {
+    let a = screenAngle(azimuth)
+    return CGPoint(x: center.x + distance * cos(a), y: center.y + distance * sin(a))
+  }
+
+  private func subjectRadius(_ radius: CGFloat) -> CGFloat {
+    min(24, max(4, radius * 0.17))
+  }
+
+  private func cameraRadius(_ radius: CGFloat) -> CGFloat {
+    min(13, max(6, radius * 0.09))
+  }
+
+  private var cameraDistanceRatio: CGFloat { 0.62 }
+
+  // MARK: - Sky
+
+  private func drawSkyDisc(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
     let circle = Path(
       ellipseIn: CGRect(
-        x: center.x - radius, y: center.y - radius,
-        width: radius * 2, height: radius * 2))
-    ctx.fill(circle, with: .color(.gray.opacity(0.08)))
-    ctx.stroke(circle, with: .color(.gray.opacity(0.3)), lineWidth: 1)
-
-    guard style == .full else { return }
-    // Cardinal direction ticks and labels
-    let cardinals: [(String, Double)] = [("N", 0), ("E", 90), ("S", 180), ("W", 270)]
-    for (label, deg) in cardinals {
-      let angle = (deg - 90).toRadians
-      let outerPt = CGPoint(
-        x: center.x + (radius + 16) * cos(angle),
-        y: center.y + (radius + 16) * sin(angle))
-      ctx.draw(
-        Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.secondary),
-        at: outerPt)
+        x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    let colors = SkyPalette.disc(for: sunElevation, cloudCover: cloudCover)
+    ctx.fill(circle, with: .color(colors.fill.color))
+    if isForecastUnknown {
+      // 予報が無い時刻は快晴と同じ明るい絵になる。縁を破線にして「光の質は未確定」を示す
+      ctx.stroke(
+        circle, with: .color(colors.edge.color.opacity(0.8)),
+        style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+    } else {
+      ctx.stroke(circle, with: .color(colors.edge.color.opacity(0.5)), lineWidth: 1)
     }
   }
 
-  // Subject axis line (train track / runway / other)
+  /// 太陽が地平線下のとき、明暗を反転させないための前景色
+  private var isDarkSky: Bool { SkyPalette.isDark(sunElevation) }
+
+  private var foregroundInk: Color { isDarkSky ? Color(white: 0.85) : Color(white: 0.28) }
+
+  // MARK: - Compass
+
+  private func drawCompassRose(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
+    guard isFull else { return }
+    let cardinals: [(String, Double)] = [("N", 0), ("E", 90), ("S", 180), ("W", 270)]
+    for (label, deg) in cardinals {
+      // 夜の図では円の外（明るいシート背景）に白文字を置くと読めなくなるため、
+      // ラベルは必ず円の内側に描く
+      ctx.draw(
+        Text(label).font(.system(size: 11, weight: .semibold))
+          .foregroundColor(foregroundInk.opacity(0.85)),
+        at: point(from: center, azimuth: deg, distance: radius - 11))
+    }
+  }
+
+  // MARK: - Light
+
+  /// 太陽の側から差し込む光のグラデーション。円のどちら側が明るいかを面で示す
+  private func drawLightWash(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
+    let sunPt = point(from: center, azimuth: sunAzimuth, distance: radius)
+    let farPt = point(
+      from: center, azimuth: LightGeometry.shadowAzimuth(sunAzimuth: sunAzimuth),
+      distance: radius)
+    // 低い太陽ほど光の色を濃い橙に寄せる。ただし曇天では色も方向感も乗らない
+    let warmth = max(0, min(1, (25 - sunElevation) / 25)) * directness
+    // 雲を通った光は白く拡散する。曇るほど橙成分を抜いて白へ寄せる
+    let diffuse = 1 - directness
+    let lightColor = Color(
+      red: 1.0,
+      green: min(1, 0.93 - 0.25 * warmth + 0.07 * diffuse),
+      blue: min(1, 0.62 - 0.45 * warmth + 0.38 * diffuse))
+
+    let circle = Path(
+      ellipseIn: CGRect(
+        x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    ctx.fill(
+      circle,
+      with: .linearGradient(
+        Gradient(colors: [lightColor.opacity(0.75 * directness), lightColor.opacity(0.0)]),
+        startPoint: sunPt, endPoint: farPt))
+  }
+
+  /// 太陽から被写体へ向かう平行光線。矢印の向きが「光の進む向き」そのものを示す
+  private func drawSunRays(
+    ctx: GraphicsContext, center: CGPoint, radius: CGFloat, detail: Detail
+  ) {
+    // 厚い雲の下には向きを持った光線が無い。無理に描くと雲量が変わっても絵が変わらなくなる
+    guard sharpness != .absent else { return }
+    // 薄雲を通った光は拡散する。本数を減らし破線にすることで「方向は残るが束ではない」を示す
+    let isDiffuse = sharpness == .soft
+
+    let a = screenAngle(sunAzimuth)
+    // 光の進行方向（太陽 → 被写体）と、それに直交する方向
+    let travel = CGVector(dx: -cos(a), dy: -sin(a))
+    let perpendicular = CGVector(dx: -sin(a), dy: cos(a))
+    let subjectR = subjectRadius(radius)
+
+    let spacing = radius * 0.28
+    let offsets: [CGFloat] =
+      isDiffuse ? [0] : (detail == .full ? [-1, 0, 1] : [-0.8, 0.8])
+    let opacity = (sunElevation < 20 ? 0.95 : 0.75) * (0.35 + 0.65 * directness)
+    let rayColor = Color(red: 1.0, green: 0.72, blue: 0.15).opacity(opacity)
+    let lineWidth: CGFloat = min(2.5, max(1.6, radius * 0.02))
+
+    for k in offsets {
+      let shift = CGVector(dx: perpendicular.dx * spacing * k, dy: perpendicular.dy * spacing * k)
+      // 円周付近から被写体の手前までを結ぶ
+      let startDistance = radius * 0.82
+      let start = CGPoint(
+        x: center.x - travel.dx * startDistance + shift.dx,
+        y: center.y - travel.dy * startDistance + shift.dy)
+      let endDistance = subjectR + max(6, radius * 0.09)
+      let end = CGPoint(
+        x: center.x - travel.dx * endDistance + shift.dx,
+        y: center.y - travel.dy * endDistance + shift.dy)
+
+      var path = Path()
+      path.move(to: start)
+      path.addLine(to: end)
+      ctx.stroke(
+        path, with: .color(rayColor),
+        style: StrokeStyle(
+          lineWidth: lineWidth, lineCap: .round,
+          dash: isDiffuse ? [lineWidth * 1.6, lineWidth * 2.2] : []))
+
+      let arrowAngle = atan2(travel.dy, travel.dx)
+      drawArrowhead(
+        ctx: ctx, at: end, angle: arrowAngle, size: min(9, max(5, radius * 0.07)), color: rayColor,
+        lineWidth: lineWidth)
+    }
+  }
+
+  /// 被写体が落とす影。太陽の反対側へ、仰角が低いほど長く伸びる。
+  /// 濃さは雲量が決める（曇天では影そのものが出ない）。長さは仰角だけで決まる幾何なので
+  /// 雲量では変えない — 変えると「影の長さ ＝ 太陽の高さ」という読み方が壊れる
+  private func drawShadow(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
+    guard let ratio = LightGeometry.shadowLengthRatio(sunElevation: sunElevation) else { return }
+    // 直射がここまで落ちると地面に影は出ない
+    guard sharpness != .absent else { return }
+    let subjectR = subjectRadius(radius)
+    let length = min(radius * 0.92, subjectR * CGFloat(ratio) * 1.4)
+    guard length > subjectR * 0.4 else { return }
+
+    let shadowAzimuth = LightGeometry.shadowAzimuth(sunAzimuth: sunAzimuth)
+    let a = screenAngle(shadowAzimuth)
+    let dir = CGVector(dx: cos(a), dy: sin(a))
+    let perpendicular = CGVector(dx: -sin(a), dy: cos(a))
+    let halfWidth = subjectR * 0.62
+
+    // 根元は被写体幅、先端はすぼまる台形で影を表す
+    let tip = CGPoint(x: center.x + dir.dx * length, y: center.y + dir.dy * length)
+    var path = Path()
+    path.move(
+      to: CGPoint(
+        x: center.x + perpendicular.dx * halfWidth, y: center.y + perpendicular.dy * halfWidth))
+    path.addLine(
+      to: CGPoint(
+        x: tip.x + perpendicular.dx * halfWidth * 0.45,
+        y: tip.y + perpendicular.dy * halfWidth * 0.45))
+    path.addLine(
+      to: CGPoint(
+        x: tip.x - perpendicular.dx * halfWidth * 0.45,
+        y: tip.y - perpendicular.dy * halfWidth * 0.45))
+    path.addLine(
+      to: CGPoint(
+        x: center.x - perpendicular.dx * halfWidth, y: center.y - perpendicular.dy * halfWidth))
+    path.closeSubpath()
+
+    ctx.fill(
+      path,
+      with: .linearGradient(
+        Gradient(colors: [
+          Color.black.opacity(0.42 * directness), Color.black.opacity(0.06 * directness),
+        ]),
+        startPoint: center, endPoint: tip))
+  }
+
+  // MARK: - Subject
+
+  /// 被写体マーカー。太陽側の半分を明るく、反対側を暗く塗り分けることで、
+  /// 光がどちらの面に当たっているかをマーカー単体で読み取れるようにする。
+  ///
+  /// 雲量が上がるほど明部と暗部は中間色へ収束する。曇天で面の明暗が残っていると
+  /// 「光の向きが読める」という誤った印象を与えるため、差が消えること自体が情報になる。
+  /// 一覧行のサムネイルでは影とこの塗り分けだけが手がかりなので、ここが効くかどうかは大きい
+  private func drawSubjectMarker(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
+    let r = subjectRadius(radius)
+    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+
+    if isSunUp {
+      let warmth = max(0, min(1, (25 - sunElevation) / 25)) * directness
+      let shade: RGB = (0.30, 0.32, 0.38)
+      let litUnderClearSky: RGB = (1.0, 0.90 - 0.15 * warmth, 0.55 - 0.30 * warmth)
+      // 曇天での収束先。明暗の中間（＝どちらの面も同じ明るさ）
+      let flat = mix(shade, litUnderClearSky, 0.5)
+      let darkColor = mix(flat, shade, directness)
+      let litColor = mix(flat, litUnderClearSky, directness)
+
+      // 暗部（全体）→ 明部（太陽側の半円）の順に重ねる
+      ctx.fill(Path(ellipseIn: rect), with: .color(color(darkColor)))
+
+      let a = Angle(radians: screenAngle(sunAzimuth))
+      var lit = Path()
+      lit.move(to: center)
+      lit.addArc(
+        center: center, radius: r,
+        startAngle: a - .degrees(90), endAngle: a + .degrees(90), clockwise: false)
+      lit.closeSubpath()
+      ctx.fill(lit, with: .color(color(litColor)))
+    } else {
+      ctx.fill(Path(ellipseIn: rect), with: .color(Color(red: 0.26, green: 0.28, blue: 0.36)))
+    }
+
+    ctx.stroke(Path(ellipseIn: rect), with: .color(.white.opacity(0.85)), lineWidth: 1.5)
+    ctx.draw(
+      Text(Image(systemName: genre.icon))
+        .font(.system(size: r * 0.9, weight: .semibold))
+        .foregroundColor(.white),
+      at: center)
+  }
+
+  /// 被写体の軸線（線路 / 滑走路）。被写体マーカーを貫く形で両側に伸ばす
   private func drawSubjectAxisLine(
-    ctx: GraphicsContext, center: CGPoint, radius: CGFloat, azimuth: Double
+    ctx: GraphicsContext, center: CGPoint, radius: CGFloat, azimuth: Double, detail: Detail
   ) {
     let color = genre.axisColor
-    let a1 = (azimuth - 90).toRadians
-    let a2 = (azimuth + 90).toRadians
-    let p1 = CGPoint(x: center.x + radius * cos(a1), y: center.y + radius * sin(a1))
-    let p2 = CGPoint(x: center.x + radius * cos(a2), y: center.y + radius * sin(a2))
+    let p1 = point(from: center, azimuth: azimuth, distance: radius)
+    let p2 = point(from: center, azimuth: azimuth + 180, distance: radius)
+    let lineWidth = min(4, max(2, radius * 0.03))
 
     var path = Path()
     path.move(to: p1)
     path.addLine(to: p2)
     ctx.stroke(
-      path, with: .color(color.opacity(0.8)),
-      style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [8, 4]))
+      path, with: .color(color.opacity(0.9)),
+      style: StrokeStyle(
+        lineWidth: lineWidth, lineCap: .round,
+        dash: detail == .thumbnail ? [4, 2] : [8, 4]))
 
     guard genre.showsDirectionArrow else { return }
-    // Arrow indicating subject direction
-    let arrowAngle = (azimuth - 90).toRadians
-    let arrowTip = CGPoint(
-      x: center.x + (radius - 10) * cos(arrowAngle),
-      y: center.y + (radius - 10) * sin(arrowAngle))
-    drawArrowhead(ctx: ctx, at: arrowTip, angle: arrowAngle, size: 10, color: color)
+    let arrowSize = min(10, max(4, radius * 0.08))
+    let arrowTip = point(from: center, azimuth: azimuth, distance: radius - arrowSize * 0.5)
+    drawArrowhead(
+      ctx: ctx, at: arrowTip, angle: screenAngle(azimuth), size: arrowSize, color: color,
+      lineWidth: lineWidth * 0.7)
   }
 
-  // Sun ray from circle edge to center
-  private func drawSunRay(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
-    guard sunElevation > 0 else { return }
+  // MARK: - Camera
 
-    let angle = (sunAzimuth - 90).toRadians
-    let sunPt = CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
+  /// カメラは被写体から「カメラ方位の逆方向」に置く（カメラは被写体を向いているため）。
+  /// 画角を薄い扇で描くことで、被写体のどの面をカメラが見ているかを示す
+  private func drawCamera(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
+    let camAzimuth = (cameraAzimuth + 180).truncatingRemainder(dividingBy: 360)
+    let distance = radius * cameraDistanceRatio
+    let camPt = point(from: center, azimuth: camAzimuth, distance: distance)
 
-    // Opacity based on elevation (low sun = strong golden ray)
-    let opacity = sunElevation < 20 ? 0.9 : max(0.3, 0.9 - (sunElevation - 20) / 70)
+    // 画角（左右 20°）。被写体を覆い隠して明暗の塗り分けを濁さないよう、
+    // 扇は被写体をわずかに包む長さで止める
+    let halfAngle: Double = 20
+    let reach = distance + subjectRadius(radius) * 0.9
+    let left = point(from: camPt, azimuth: cameraAzimuth - halfAngle, distance: reach)
+    let right = point(from: camPt, azimuth: cameraAzimuth + halfAngle, distance: reach)
+    var fov = Path()
+    fov.move(to: camPt)
+    fov.addLine(to: left)
+    fov.addLine(to: right)
+    fov.closeSubpath()
+    ctx.fill(fov, with: .color(.teal.opacity(isDarkSky ? 0.30 : 0.18)))
 
-    var path = Path()
-    path.move(to: sunPt)
-    path.addLine(to: center)
-    ctx.stroke(
-      path, with: .color(.yellow.opacity(opacity)),
-      style: StrokeStyle(lineWidth: 3, lineCap: .round))
+    let r = cameraRadius(radius)
+    let circle = Path(
+      ellipseIn: CGRect(x: camPt.x - r, y: camPt.y - r, width: r * 2, height: r * 2))
+    ctx.fill(circle, with: .color(.teal))
+    ctx.stroke(circle, with: .color(.white.opacity(0.9)), lineWidth: 1.5)
+    ctx.draw(
+      Text(Image(systemName: "camera.fill")).font(.system(size: r * 0.9))
+        .foregroundColor(.white),
+      at: camPt)
   }
 
-  // Sun icon on circle perimeter
-  private func drawSunIcon(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
-    let angle = (sunAzimuth - 90).toRadians
-    let sunPt = CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
+  // MARK: - Sun
+
+  private func drawSunIcon(
+    ctx: GraphicsContext, center: CGPoint, radius: CGFloat, detail: Detail
+  ) {
     // 地平線下でも示しているのは太陽の方位。月は計算していないため月アイコンは使わない
-    let iconName = sunElevation <= 0 ? "sun.horizon.fill" : "sun.max.fill"
-    let iconColor: Color = sunElevation <= 0 ? .indigo : (sunElevation < 20 ? .orange : .yellow)
-    ctx.draw(
-      Text(Image(systemName: iconName)).font(.system(size: 20)).foregroundColor(iconColor),
-      at: sunPt
-    )
-  }
-
-  // Camera icon at center
-  private func drawCameraIcon(ctx: GraphicsContext, center: CGPoint) {
-    // Camera direction indicator
-    let camAngle = (cameraAzimuth - 90).toRadians
-    let viewPt = CGPoint(x: center.x + 30 * cos(camAngle), y: center.y + 30 * sin(camAngle))
-    var viewPath = Path()
-    viewPath.move(to: center)
-    viewPath.addLine(to: viewPt)
-    ctx.stroke(
-      viewPath, with: .color(.teal.opacity(0.6)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-
-    // Camera circle
-    let cameraCircle = Path(
-      ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20))
-    ctx.fill(cameraCircle, with: .color(.teal))
-    ctx.draw(
-      Text(Image(systemName: "camera.fill")).font(.system(size: 10)).foregroundColor(.white),
-      at: center
-    )
-  }
-
-  // Elevation arc gauge on the right side
-  private func drawElevationArc(ctx: GraphicsContext, size: CGSize, elevation: Double) {
-    let arcCenter = CGPoint(x: size.width - 20, y: size.height / 2)
-    let arcRadius: CGFloat = 30
-    let startAngle = Angle(degrees: -90)
-    let endAngle = Angle(degrees: 90)
-
-    // Background arc
-    var bgArc = Path()
-    bgArc.addArc(
-      center: arcCenter, radius: arcRadius,
-      startAngle: startAngle, endAngle: endAngle, clockwise: false)
-    ctx.stroke(bgArc, with: .color(.gray.opacity(0.3)), lineWidth: 4)
-
-    // Filled arc based on elevation (0-90° maps to arc)
-    let clampedEl = max(0, min(90, elevation))
-    let filledEnd = Angle(degrees: -90 + clampedEl)
-    if clampedEl > 0 {
-      var filledArc = Path()
-      filledArc.addArc(
-        center: arcCenter, radius: arcRadius,
-        startAngle: startAngle, endAngle: filledEnd, clockwise: false)
-      let color: Color = elevation < 20 ? .orange : (elevation < 50 ? .yellow : .gray)
-      ctx.stroke(filledArc, with: .color(color), lineWidth: 4)
+    // 曇天で燦々と輝く太陽を描くと、雲量を動かしても変わらない部分がここに残ってしまう。
+    // 空にどう見えているか（雲に隠れているか）をアイコン自体でも示す
+    let iconName: String
+    let iconColor: Color
+    if !isSunUp {
+      iconName = "sun.horizon.fill"
+      iconColor = .init(white: 0.75)
+    } else {
+      switch sharpness {
+      case .soft:
+        iconName = "cloud.sun.fill"
+        iconColor = .init(red: 0.80, green: 0.74, blue: 0.62)
+      case .absent:
+        iconName = "cloud.fill"
+        iconColor = .init(white: 0.58)
+      case .crisp, .unknown:
+        iconName = "sun.max.fill"
+        iconColor = sunElevation < 20 ? .orange : .yellow
+      }
     }
+    let size = min(22, max(11, radius * 0.17))
+    // 円からはみ出して切れないよう、アイコンの半径分だけ内側に寄せる
+    let sunPt = point(from: center, azimuth: sunAzimuth, distance: radius - size * 0.62)
 
-    // Elevation label
+    // 背景の空色と競合しないよう、太陽の下に縁取りの円を敷く
+    let halo = size * 0.58
+    ctx.fill(
+      Path(
+        ellipseIn: CGRect(
+          x: sunPt.x - halo, y: sunPt.y - halo, width: halo * 2, height: halo * 2)),
+      with: .color(isDarkSky ? .black.opacity(0.5) : .white.opacity(0.75)))
     ctx.draw(
-      Text(String(format: "%.0f°", elevation)).font(.system(size: 9)).foregroundStyle(
-        Color.secondary),
-      at: CGPoint(x: arcCenter.x, y: arcCenter.y + arcRadius + 10)
+      Text(Image(systemName: iconName)).font(.system(size: size)).foregroundColor(iconColor),
+      at: sunPt)
+
+    guard detail == .full else { return }
+    // 仰角の数値は太陽アイコンの内側に添える（円の外に出すと暗い空の配色で読めなくなる）
+    let labelPt = point(from: center, azimuth: sunAzimuth, distance: radius - size * 0.62 - 20)
+    ctx.draw(
+      Text(String(format: "%.0f°", sunElevation))
+        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+        .foregroundColor(foregroundInk.opacity(0.9)),
+      at: labelPt)
+  }
+
+  // MARK: - Caption
+
+  /// 光の向きと質のラベル。良し悪しは述べず、光がどこから来て、どんな影が出るかだけを
+  /// 言葉でも補う。文言は `LightGeometry.description` に集約してあり、3D 画面と共通
+  private func drawIncidenceCaption(
+    ctx: GraphicsContext, size: CGSize, center: CGPoint, radius: CGFloat
+  ) {
+    let text = LightGeometry.description(illumination: illumination, cloudCover: cloudCover)
+    let color: Color
+    switch illumination {
+    case .sunlit:
+      // 影が出ない・出方が不明な状態まで橙で書くと、直射があるように読めてしまう
+      color = sharpnessForCaption == .crisp || sharpnessForCaption == .soft ? .orange : .secondary
+    case .belowHorizon:
+      color = .indigo
+    }
+    ctx.draw(
+      Text(text).font(.system(size: 11, weight: .semibold)).foregroundColor(color),
+      at: CGPoint(x: size.width / 2, y: min(size.height - 8, center.y + radius + 16)))
+  }
+
+  // MARK: - Primitives
+
+  /// 明暗を雲量で補間するため、成分を保ったまま混ぜられる中間表現。
+  /// SwiftUI の Color は成分を取り出して混ぜられないので、混色は生の値で行う
+  private typealias RGB = (r: Double, g: Double, b: Double)
+
+  private func mix(_ from: RGB, _ to: RGB, _ t: Double) -> RGB {
+    (
+      from.r + (to.r - from.r) * t,
+      from.g + (to.g - from.g) * t,
+      from.b + (to.b - from.b) * t
     )
+  }
+
+  private func color(_ rgb: RGB) -> Color {
+    Color(red: rgb.r, green: rgb.g, blue: rgb.b)
   }
 
   private func drawArrowhead(
-    ctx: GraphicsContext, at point: CGPoint, angle: Double, size: CGFloat, color: Color
+    ctx: GraphicsContext, at point: CGPoint, angle: Double, size: CGFloat, color: Color,
+    lineWidth: CGFloat
   ) {
     let left = CGPoint(
       x: point.x + size * cos(angle + .pi * 0.8),
@@ -191,45 +512,56 @@ struct SimulatorCanvas: View {
       x: point.x + size * cos(angle - .pi * 0.8),
       y: point.y + size * sin(angle - .pi * 0.8))
     var path = Path()
-    path.move(to: point)
-    path.addLine(to: left)
-    path.move(to: point)
+    path.move(to: left)
+    path.addLine(to: point)
     path.addLine(to: right)
-    ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+    ctx.stroke(
+      path, with: .color(color),
+      style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
   }
 }
 
-// MARK: - Legend
+// MARK: - Preview
 
-private struct LegendView: View {
-  let genre: SpotGenre
+/// 太陽条件を固定し、雲量だけを変えた比較。
+///
+/// 実機で見ても、その日の予報に曇天の時刻が無ければ晴れの絵しか出ず、雲量による違いを
+/// 見比べられない。描画を変えたときはここで確認する。右端の小さい図は一覧行での見え方
+#Preview("雲量による見え方の違い") {
+  let samples: [(label: String, cloudCover: Int?)] = [
+    ("快晴 0%", 0),
+    ("晴れ 40%", 40),
+    ("曇りがち 70%", 70),
+    ("曇り 100%", 100),
+    ("予報なし", nil),
+  ]
 
-  var body: some View {
-    HStack(spacing: 16) {
-      if let axisLabel = genre.subjectAxisLabel {
-        LegendItem(color: genre.axisColor, label: axisLabel)
+  return ScrollView {
+    VStack(spacing: 18) {
+      ForEach(samples, id: \.label) { sample in
+        VStack(spacing: 4) {
+          Text(sample.label)
+            .font(.caption.bold())
+            .frame(maxWidth: .infinity, alignment: .leading)
+          HStack(spacing: 16) {
+            SimulatorCanvas(
+              genre: .railway, subjectAzimuth: 30, cameraAzimuth: 300,
+              sunAzimuth: 120, sunElevation: 25, cloudCover: sample.cloudCover
+            )
+            .frame(width: 210, height: 236)
+
+            SimulatorCanvas(
+              genre: .railway, subjectAzimuth: 30, cameraAzimuth: 300,
+              sunAzimuth: 120, sunElevation: 25, cloudCover: sample.cloudCover,
+              style: .compact
+            )
+            .frame(width: 40, height: 40)
+
+            Spacer()
+          }
+        }
       }
-      LegendItem(color: .teal, label: "カメラ")
-      LegendItem(color: .yellow, label: "太陽・光線")
     }
-    .font(.caption)
-    .padding(8)
-    .frame(maxWidth: .infinity)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+    .padding()
   }
-}
-
-private struct LegendItem: View {
-  let color: Color
-  let label: String
-  var body: some View {
-    HStack(spacing: 4) {
-      Circle().fill(color).frame(width: 8, height: 8)
-      Text(label).foregroundStyle(.secondary)
-    }
-  }
-}
-
-extension Double {
-  fileprivate var toRadians: Double { self * .pi / 180 }
 }

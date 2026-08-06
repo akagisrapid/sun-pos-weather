@@ -17,16 +17,23 @@ struct ConditionRowView: View {
         cameraAzimuth: spot.cameraAzimuth,
         sunAzimuth: condition.sunAzimuth,
         sunElevation: condition.sunElevation,
+        cloudCover: condition.cloudCover,
         style: .compact
       )
       .frame(width: 40, height: 40)
 
       VStack(alignment: .leading, spacing: 1) {
-        Text(condition.elevationPhaseLabel)
-          .font(.caption)
-        Text(String(format: "仰角 %.0f°", condition.sunElevation))
-          .font(.caption2)
-          .foregroundStyle(.secondary)
+        // 光の向きを行の主役に置く。仰角とフェーズは、それがいつの光かを添えるだけ
+        IncidenceLabel(
+          cameraAzimuth: spot.cameraAzimuth,
+          sunAzimuth: condition.sunAzimuth,
+          sunElevation: condition.sunElevation)
+        Text(
+          "\(condition.elevationPhaseLabel) \(String(format: "%.0f°", condition.sunElevation))"
+        )
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
       }
 
       Spacer()
@@ -39,6 +46,13 @@ struct ConditionRowView: View {
             .font(.caption2)
         }
         .foregroundStyle(.secondary)
+        // 影の出方は雲量から導かれるので、雲量の真下に置いて因果を見せる
+        ShadowSharpnessLabel(
+          illumination: LightGeometry.illumination(
+            cameraAzimuth: spot.cameraAzimuth,
+            sunAzimuth: condition.sunAzimuth,
+            sunElevation: condition.sunElevation),
+          cloudCover: condition.cloudCover)
         if let precipitation = condition.precipitationProbability, precipitation >= 30 {
           HStack(spacing: 4) {
             Image(systemName: "umbrella").font(.caption2)
