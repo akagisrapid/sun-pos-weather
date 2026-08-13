@@ -12,6 +12,8 @@ struct SpotDirectionEditPanel: View {
   @State private var showDeleteConfirm = false
   @State private var genre: SpotGenre
   @State private var name: String
+  @State private var sunriseRidge: Double
+  @State private var sunsetRidge: Double
 
   init(spot: ShootingSpot, subjectAzimuth: Binding<Double>, cameraAzimuth: Binding<Double>) {
     self.spot = spot
@@ -19,6 +21,8 @@ struct SpotDirectionEditPanel: View {
     self._cameraAzimuth = cameraAzimuth
     self._genre = State(initialValue: spot.genre)
     self._name = State(initialValue: spot.name)
+    self._sunriseRidge = State(initialValue: spot.sunriseRidgeElevation)
+    self._sunsetRidge = State(initialValue: spot.sunsetRidgeElevation)
   }
 
   private var trimmedName: String {
@@ -28,6 +32,7 @@ struct SpotDirectionEditPanel: View {
   private var hasChanges: Bool {
     subjectAzimuth != spot.subjectAzimuth || cameraAzimuth != spot.cameraAzimuth
       || genre != spot.genre || (!trimmedName.isEmpty && trimmedName != spot.name)
+      || sunriseRidge != spot.sunriseRidgeElevation || sunsetRidge != spot.sunsetRidgeElevation
   }
 
   var body: some View {
@@ -112,6 +117,10 @@ struct SpotDirectionEditPanel: View {
           color: .teal,
           azimuth: $cameraAzimuth
         )
+        Divider().padding(.leading, 52)
+        ridgeRow(label: "日の出側の稜線", systemImage: "sunrise", elevation: $sunriseRidge)
+        Divider().padding(.leading, 52)
+        ridgeRow(label: "日の入り側の稜線", systemImage: "sunset", elevation: $sunsetRidge)
       }
 
       Divider()
@@ -173,6 +182,34 @@ struct SpotDirectionEditPanel: View {
     .padding(.vertical, 10)
   }
 
+  /// 稜線の仰角。0 は「遮蔽なし」＝ 従来どおりの幾何学的地平線
+  private func ridgeRow(label: String, systemImage: String, elevation: Binding<Double>) -> some View
+  {
+    HStack(spacing: 12) {
+      Image(systemName: systemImage)
+        .font(.system(size: 15))
+        .foregroundStyle(.orange)
+        .frame(width: 28)
+
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          Text(label)
+            .font(.subheadline)
+          Spacer()
+          Text(
+            elevation.wrappedValue > 0 ? String(format: "%.0f°", elevation.wrappedValue) : "遮蔽なし"
+          )
+          .font(.system(.subheadline, design: .monospaced))
+          .foregroundStyle(elevation.wrappedValue > 0 ? .orange : .secondary)
+        }
+        Slider(value: elevation, in: 0...30, step: 1)
+          .tint(.orange)
+      }
+    }
+    .padding(.horizontal)
+    .padding(.vertical, 10)
+  }
+
   private func legendItem(color: Color, label: String) -> some View {
     HStack(spacing: 4) {
       RoundedRectangle(cornerRadius: 2)
@@ -196,6 +233,8 @@ struct SpotDirectionEditPanel: View {
     spot.subjectAzimuth = subjectAzimuth
     spot.cameraAzimuth = cameraAzimuth
     spot.genre = genre
+    spot.sunriseRidgeElevation = sunriseRidge
+    spot.sunsetRidgeElevation = sunsetRidge
     if !trimmedName.isEmpty {
       spot.name = trimmedName
     }

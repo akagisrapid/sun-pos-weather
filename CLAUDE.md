@@ -123,11 +123,12 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 ContentView (TabView)
 ├── SpotMapView                MapKit地図。タップで下部に SpotConditionCard を表示。太陽の方位を地図上に線で描画
 │   ├── SpotConditionCard      日時選択＋SunConditionSummaryBar。タップ座標の即時保存（quickSave）もここ
-│   └── SpotDirectionEditPanel 被写体軸/カメラ方向の編集パネル（sheet）。InteractiveSimulatorView へは NavigationLink で遷移
-└── SpotListView               地点一覧。先頭で日時を選び、**全地点を同じ日時で並べる**（＝地点の比較を兼ねる）
-    └── SpotDetailView         日付選択・天気取得ボタン・時間別の状況一覧
-        ├── ConditionRowView   1時間ごとの状況1行
-        └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面
+│   └── SpotDirectionEditPanel 被写体軸/カメラ方向＋稜線の編集パネル（sheet）。InteractiveSimulatorView へは NavigationLink で遷移
+├── SpotListView               地点一覧。先頭で日時を選び、**全地点を同じ日時で並べる**（＝地点の比較を兼ねる）
+│   └── SpotDetailView         日付選択・天気取得ボタン・時間別の状況一覧
+│       ├── ConditionRowView   1時間ごとの状況1行
+│       └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面
+└── RidgeCaptureView           カメラ映像に太陽の軌道を重ね、稜線との交点をタップして「太陽が稜線に隠れる時刻」を出す（実機のみ）
 
 共有コンポーネント:
 ├── SimulatorCanvas            俯瞰の光線シミュレーター図（SwiftUI Canvas）。.full / .compact の2スタイル
@@ -201,7 +202,31 @@ Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
 - RealityKit の `Entity` は MainActor 分離。**テストにも `@MainActor` を付けること**。付け忘れるとアサーションではなくテストホストごとクラッシュし、`Failed to launch app ... server died` という原因の分かりにくい失敗になる
 - 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。名前は「地点N」、方位は 0、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある
-- 地形の遮蔽（山影・稜線）は考慮していない。`SolarCalculator` の日の出・日の入りは幾何学的地平線（-0.833°）基準
+- 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替える。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `SpotDirectionEditPanel` のスライダーで手入力する。
+
+#### 稜線をカメラで取る（`RidgeCaptureView`）
+
+トップの「稜線」タブ。カメラ映像にその日の太陽の軌道を重ね、軌道が稜線と交わるところを
+タップすると、時刻がその点にプロットされる。
+
+- **地点の登録を前提にしない。** 現在地（`CLLocationUpdate.liveUpdates()` の最初の測位）と
+  その日の軌道だけで答えは出る。**結果も地点に保存しない** — 保存先を持たせると「どの地点の
+  稜線か」を選ばせることになり、登録を挟まない利点が消える。地点に残したい場合は、表示された
+  仰角を `SpotDirectionEditPanel` のスライダーへ手で入れる
+- **稜線をなぞらせない・エッジ検出もしない。** 欲しいのは交点 1 点の仰角だけで、稜線の形は
+  日の出側・日の入り側それぞれ 1 つの時刻を出すには要らない。逆光でつぶれ雲や霞で切れる
+  自動抽出を下書きに使っても、実装がもう 1 つ増えるだけ
+- ARKit の `.gravityAndHeading` はワールドを `SunLightTransform` と同じ **X+=東 / Y+=上 /
+  Z+=南** に揃える。方位↔ワールド方向の変換は 3D シーンと共有すること
+  （画面座標→方向は `ARView.ray(through:)`、その逆変換は `SunLightTransform.azimuthElevation(from:)`）
+- **使うのはタップ位置の仰角ではなく軌道側の仰角。** 交点は定義上かならず軌道に乗るので、
+  タップは横方向だけ合っていればよい
+- **表示する時刻は `SolarCalculator.sunTimes` から取る。** タップした軌道点の時刻をそのまま
+  出すと、同じ稜線の日の入りをこの画面と地点詳細で別の値で呼ぶことになる
+- 方位の誤差はそのまま時刻の誤差になる（低い太陽では方位変化が 8°/h 前後なので、5° の
+  ずれ ＝ 35 分）。「太陽で補正」で画面上の太陽をタップし、計算値との差をオフセットに持つ。
+  オフセットは画面を開いている間だけ持つ（磁気の乱れは立ち位置ごとに違う）
+- **AR はシミュレータで動かないので実機で確認すること**（非対応端末では `ContentUnavailableView`）
 
 ### ペルソナ評価エージェント
 

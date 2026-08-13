@@ -415,6 +415,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SunPosWeather/Info.plist;
+				INFOPLIST_KEY_NSCameraUsageDescription = "稜線に太陽の軌道を重ねて、太陽が山陰に入る時刻を求めるためにカメラを使用します";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "撮影地点の登録と地図表示に現在地を使用します";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -451,6 +452,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SunPosWeather/Info.plist;
+				INFOPLIST_KEY_NSCameraUsageDescription = "稜線に太陽の軌道を重ねて、太陽が山陰に入る時刻を求めるためにカメラを使用します";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "撮影地点の登録と地図表示に現在地を使用します";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

@@ -82,6 +82,59 @@ struct SolarCalculatorTests {
     }
   }
 
+  /// 稜線の遮蔽は日の出を遅らせ日の入りを早める。日の出側と日の入り側は独立に効く
+  @Test func ridgeElevationShortensDaylightOnEachSideIndependently() {
+    withJSTDefault {
+      let date = referenceDate(year: 2026, month: 3, day: 21)
+      let flat = SolarCalculator.sunTimes(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+      let westRidge = SolarCalculator.sunTimes(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, sunsetRidge: 10)
+
+      guard let flatRise = flat.sunrise, let flatSet = flat.sunset,
+        let ridgeRise = westRidge.sunrise, let ridgeSet = westRidge.sunset
+      else {
+        Issue.record("東京の春分には日の出・日の入りが両方存在するはず")
+        return
+      }
+
+      // 日の入り側だけに稜線を置いたので、日の出は動かない
+      #expect(abs(ridgeRise.timeIntervalSince(flatRise)) < 1)
+      // 春分の東京では太陽が沈む前後の仰角変化はおよそ 12°/h なので、10° の稜線は 45 分以上早める
+      let earlier = flatSet.timeIntervalSince(ridgeSet) / 60
+      #expect(earlier > 45)
+      #expect(earlier < 90)
+    }
+  }
+
+  /// AR でタップした画面上の点を方位・仰角へ戻す変換が、描画に使う変換の逆になっていること。
+  /// ここが片方向でもずれると、軌道は正しい位置に描かれるのにタップだけが別の空を指す
+  @Test func skyDirectionRoundTripsThroughWorldCoordinates() {
+    for azimuth in stride(from: 0.0, to: 360.0, by: 37.0) {
+      for elevation in [-2.0, 0.0, 12.5, 45.0, 80.0] {
+        let direction = SunLightTransform.worldDirection(azimuth: azimuth, elevation: elevation)
+        let back = SunLightTransform.azimuthElevation(from: direction)
+        #expect(LightGeometry.angularDifference(back.azimuth, azimuth) < 0.01)
+        #expect(abs(back.elevation - elevation) < 0.01)
+      }
+    }
+  }
+
+  /// 軌道は日の出から日の入りまで時刻順に並び、稜線の判定に使える仰角だけを含む
+  @Test func dayTrackCoversDaylightInChronologicalOrder() {
+    withJSTDefault {
+      let date = referenceDate(year: 2026, month: 3, day: 21)
+      let track = SolarCalculator.dayTrack(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+
+      #expect(!track.isEmpty)
+      #expect(zip(track, track.dropFirst()).allSatisfy { $0.time < $1.time })
+      #expect(track.allSatisfy { $0.elevation >= -2 })
+      // 春分の東京は昼が約12時間。5分刻みで -2° 以上を拾うので 145 点前後になる
+      #expect(abs(track.count - 148) < 12)
+    }
+  }
+
   private func referenceDate(year: Int, month: Int, day: Int) -> Date {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!
