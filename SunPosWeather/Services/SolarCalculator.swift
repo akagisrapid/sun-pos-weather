@@ -179,6 +179,26 @@ enum SolarCalculator {
     return windows
   }
 
+  // MARK: - 日周軌道
+
+  /// 指定日の太陽の軌道を、時刻つきで返す。AR のカメラ映像に軌道を重ねて描くためのもの。
+  ///
+  /// 地平線のわずかに下（-2°）まで含めるのは、稜線が地平線より低く見える地点
+  /// （海や谷を見下ろす撮影地）でも軌道と稜線の交点を取れるようにするため
+  static func dayTrack(latitude: Double, longitude: Double, date: Date) -> [SunTrackPoint] {
+    let minElevation = -2.0
+    let calendar = Calendar.current
+    let dayStart = calendar.startOfDay(for: date)
+    return stride(from: 0, through: 24 * 60, by: 5).compactMap { minutes in
+      guard let t = calendar.date(byAdding: .minute, value: minutes, to: dayStart) else {
+        return nil
+      }
+      let p = position(latitude: latitude, longitude: longitude, date: t)
+      guard p.elevation >= minElevation else { return nil }
+      return SunTrackPoint(time: t, azimuth: p.azimuth, elevation: p.elevation)
+    }
+  }
+
   private static func refineCrossing(
     latitude: Double, longitude: Double, from start: Date, to end: Date, rising: Bool,
     threshold: Double
@@ -202,6 +222,13 @@ enum SolarCalculator {
 struct SunTimes {
   let sunrise: Date?
   let sunset: Date?
+}
+
+/// 太陽の軌道上の 1 点（`SolarPosition` に時刻を添えたもの）
+struct SunTrackPoint {
+  let time: Date
+  let azimuth: Double
+  let elevation: Double
 }
 
 extension Double {

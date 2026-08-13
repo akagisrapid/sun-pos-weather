@@ -12,6 +12,11 @@ struct ContentView: View {
       Tab("撮影地点", systemImage: "list.bullet") {
         SpotListView()
       }
+      // 地点の登録を挟まない。現在地とその日の軌道だけで「太陽が稜線に隠れる時刻」は
+      // 出せるので、いま立っている場所でカメラを向ければ完結する
+      Tab("稜線", systemImage: "mountain.2") {
+        RidgeCaptureView()
+      }
     }
   }
 }

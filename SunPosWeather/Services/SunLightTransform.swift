@@ -25,6 +25,19 @@ enum SunLightTransform {
     )
   }
 
+  /// `worldDirection` の逆変換。ワールドの方向ベクトルから方位角・仰角を戻す。
+  ///
+  /// AR でタップされた画面座標をレイに変換したあと、それが空のどこを指しているかを知るのに使う。
+  /// ARKit の `.gravityAndHeading` はワールドを **X+=東、Y+=上、Z+=南** に揃えるので、
+  /// この座標系がそのまま通用する（3D シーンと AR で別の変換を持たないこと）
+  static func azimuthElevation(from direction: SIMD3<Float>) -> (azimuth: Double, elevation: Double)
+  {
+    let d = normalize(direction)
+    let azimuth = (Double(atan2(d.x, -d.z)) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+    let elevation = Double(asin(max(-1, min(1, d.y)))) * 180 / .pi
+    return (azimuth, elevation)
+  }
+
   /// 太陽の方位角・仰角から、DirectionalLight を「太陽の方向」に向ける回転を求める。
   /// DirectionalLight はローカル -Z 方向へ光を放つため、ローカル +Z が太陽のある方向を
   /// 向くように回転させれば、光は自動的にその逆方向（地面向き）へ射す。
