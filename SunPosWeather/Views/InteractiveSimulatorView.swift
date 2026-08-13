@@ -371,7 +371,8 @@ struct InteractiveSimulatorView: View {
       )
     }
     sunTimes = SolarCalculator.sunTimes(
-      latitude: spot.latitude, longitude: spot.longitude, date: start)
+      latitude: spot.latitude, longitude: spot.longitude, date: start,
+      sunriseRidge: spot.sunriseRidgeElevation, sunsetRidge: spot.sunsetRidgeElevation)
     goldenHourWindows = SolarCalculator.goldenHourWindows(
       latitude: spot.latitude, longitude: spot.longitude, date: start)
   }

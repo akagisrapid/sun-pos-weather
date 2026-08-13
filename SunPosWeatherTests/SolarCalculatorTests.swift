@@ -82,6 +82,31 @@ struct SolarCalculatorTests {
     }
   }
 
+  /// 稜線の遮蔽は日の出を遅らせ日の入りを早める。日の出側と日の入り側は独立に効く
+  @Test func ridgeElevationShortensDaylightOnEachSideIndependently() {
+    withJSTDefault {
+      let date = referenceDate(year: 2026, month: 3, day: 21)
+      let flat = SolarCalculator.sunTimes(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+      let westRidge = SolarCalculator.sunTimes(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, sunsetRidge: 10)
+
+      guard let flatRise = flat.sunrise, let flatSet = flat.sunset,
+        let ridgeRise = westRidge.sunrise, let ridgeSet = westRidge.sunset
+      else {
+        Issue.record("東京の春分には日の出・日の入りが両方存在するはず")
+        return
+      }
+
+      // 日の入り側だけに稜線を置いたので、日の出は動かない
+      #expect(abs(ridgeRise.timeIntervalSince(flatRise)) < 1)
+      // 春分の東京では太陽が沈む前後の仰角変化はおよそ 12°/h なので、10° の稜線は 45 分以上早める
+      let earlier = flatSet.timeIntervalSince(ridgeSet) / 60
+      #expect(earlier > 45)
+      #expect(earlier < 90)
+    }
+  }
+
   private func referenceDate(year: Int, month: Int, day: Int) -> Date {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!

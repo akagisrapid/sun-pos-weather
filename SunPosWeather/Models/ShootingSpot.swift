@@ -14,6 +14,10 @@ final class ShootingSpot {
   // リリース後にケースを増やす場合は VersionedSchema 化を検討すること。
   var genreRaw: String = SpotGenre.railway.rawValue
   var lastFetchedAt: Date?
+  // 地形の遮蔽（稜線の仰角、度）。0 ＝ 遮蔽なしで従来どおりの幾何学的地平線。
+  // 日の出側と日の入り側で別に持つ（西に山・東は開けた谷という地点がありふれているため）
+  var sunriseRidgeElevation: Double = 0
+  var sunsetRidgeElevation: Double = 0
   @Relationship(deleteRule: .cascade) var forecasts: [HourlyForecast]
 
   var genre: SpotGenre {

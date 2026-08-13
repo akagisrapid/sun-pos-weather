@@ -83,17 +83,33 @@ enum SolarCalculator {
 
   // MARK: - Sunrise / Sunset
 
-  /// 大気差＋太陽視半径を考慮した日の出・日の入りの仰角しきい値
+  /// 大気差＋太陽視半径を考慮した日の出・日の入りの仰角しきい値（遮蔽の無い地平線）
   private static let sunriseSunsetElevation = -0.833
+
+  /// 稜線の仰角（度）から実際に使うしきい値を決める。
+  /// 0 以下は「遮蔽なし」＝幾何学的地平線を意味する（山の高さ 0° と -0.833° の差は約 3 分で、
+  /// スライダーの左端を平地として扱っても実害が無い）
+  private static func threshold(ridgeElevation: Double) -> Double {
+    ridgeElevation > 0 ? ridgeElevation : sunriseSunsetElevation
+  }
 
   /// 指定日（カレンダー日、ローカルタイムゾーン基準）の日の出・日の入り時刻。
   /// 既存の position() を 10 分刻みでスキャンし、しきい値を跨ぐ区間を二分法で詰める。
-  /// 白夜・極夜など一日中跨がない場合は該当する方が nil になる
-  static func sunTimes(latitude: Double, longitude: Double, date: Date) -> SunTimes {
+  /// 白夜・極夜など一日中跨がない場合は該当する方が nil になる。
+  ///
+  /// `sunriseRidge` / `sunsetRidge` は地形の遮蔽（稜線の仰角、度）。**日の出側と日の入り側で
+  /// 別の値を取る** — 西に山・東は開けた谷という地点はありふれていて、1 つの値を両方に効かせると
+  /// 日の入りの嘘を日の出の嘘に付け替えるだけになる
+  static func sunTimes(
+    latitude: Double, longitude: Double, date: Date,
+    sunriseRidge: Double = 0, sunsetRidge: Double = 0
+  ) -> SunTimes {
     let calendar = Calendar.current
     let dayStart = calendar.startOfDay(for: date)
     let stepMinutes = 10
     let totalSteps = 24 * 60 / stepMinutes
+    let riseThreshold = threshold(ridgeElevation: sunriseRidge)
+    let setThreshold = threshold(ridgeElevation: sunsetRidge)
 
     var samples: [(time: Date, elevation: Double)] = []
     samples.reserveCapacity(totalSteps + 1)
@@ -110,17 +126,15 @@ enum SolarCalculator {
     for i in 1..<samples.count {
       let prev = samples[i - 1]
       let curr = samples[i]
-      if sunrise == nil, prev.elevation < sunriseSunsetElevation,
-        curr.elevation >= sunriseSunsetElevation
-      {
+      if sunrise == nil, prev.elevation < riseThreshold, curr.elevation >= riseThreshold {
         sunrise = refineCrossing(
-          latitude: latitude, longitude: longitude, from: prev.time, to: curr.time, rising: true)
+          latitude: latitude, longitude: longitude, from: prev.time, to: curr.time, rising: true,
+          threshold: riseThreshold)
       }
-      if sunset == nil, prev.elevation >= sunriseSunsetElevation,
-        curr.elevation < sunriseSunsetElevation
-      {
+      if sunset == nil, prev.elevation >= setThreshold, curr.elevation < setThreshold {
         sunset = refineCrossing(
-          latitude: latitude, longitude: longitude, from: prev.time, to: curr.time, rising: false)
+          latitude: latitude, longitude: longitude, from: prev.time, to: curr.time, rising: false,
+          threshold: setThreshold)
       }
     }
 
@@ -166,14 +180,15 @@ enum SolarCalculator {
   }
 
   private static func refineCrossing(
-    latitude: Double, longitude: Double, from start: Date, to end: Date, rising: Bool
+    latitude: Double, longitude: Double, from start: Date, to end: Date, rising: Bool,
+    threshold: Double
   ) -> Date {
     var lo = start
     var hi = end
     for _ in 0..<12 {
       let mid = lo.addingTimeInterval(hi.timeIntervalSince(lo) / 2)
       let elevation = position(latitude: latitude, longitude: longitude, date: mid).elevation
-      let isBelowThreshold = elevation < sunriseSunsetElevation
+      let isBelowThreshold = elevation < threshold
       if rising {
         if isBelowThreshold { lo = mid } else { hi = mid }
       } else {
