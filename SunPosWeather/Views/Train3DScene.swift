@@ -3,8 +3,8 @@ import SwiftUI
 
 /// 被写体への光の当たり方を見る 3D シーン。
 ///
-/// `TrainLight3DSimulatorView`（単独の全画面）と `InteractiveSimulatorView`（統合画面に
-/// インライン表示）の両方から使うため、画面ではなくシーンとして切り出してある。
+/// `InteractiveSimulatorView`（統合画面にインライン表示）から使うため、画面ではなく
+/// シーンとして切り出してある。
 ///
 /// **カメラは自前で持つ。** `.realityViewCameraControls(.orbit)` に任せると視点の方位を
 /// 読み取れず、「いまどの向きから見ているか」がアプリ側で分からなくなる。俯瞰図のカメラ位置や
@@ -37,8 +37,14 @@ struct Train3DScene: View {
   /// 開始時の値を覚えておかないと回転が加速していく
   @State private var dragOrigin: (azimuth: Double, pitch: Double)?
 
-  /// 被写体を見込む距離。地面（6×6）と軌道（5.4）が収まる位置
-  private let orbitRadius: Double = 4.6
+  /// 被写体を見込む距離。ピンチで変えられるので `@State`。既定値は「地面と軌道が収まる」
+  /// 4.6 よりも詰めてあり、光の当たり方を見る画面としては被写体そのものが主役なので大きく見せる
+  @State private var orbitRadius: Double = 3.2
+  /// ピンチ開始時点の距離。MagnificationGesture の value は開始点からの倍率が累積するので、
+  /// 開始時の値を覚えておかないとズームが加速していく
+  @State private var zoomOrigin: Double?
+  /// 被写体に極端に近寄って地面を突き抜けたり、逆に豆粒になったりしない範囲
+  private let orbitRadiusRange: ClosedRange<Double> = 1.6...7.0
   /// 注視点。被写体の高さの中心（全高はジャンルによらず `subjectHeight` に揃えてある）
   private let targetHeight: Float = TrainSceneBuilder.subjectHeight / 2
 
@@ -100,7 +106,7 @@ struct Train3DScene: View {
         camera.look(at: target, from: cameraPosition, upVector: [0, 1, 0], relativeTo: nil)
       }
     }
-    .gesture(orbitGesture)
+    .gesture(orbitGesture.simultaneously(with: zoomGesture))
   }
 
   // MARK: - カメラ位置
@@ -132,5 +138,17 @@ struct Train3DScene: View {
         viewPitch = max(5, min(85, origin.pitch + Double(value.translation.height) * 0.3))
       }
       .onEnded { _ in dragOrigin = nil }
+  }
+
+  /// ピンチで被写体との距離を変える。value が 1 より大きい（つまむ指が開く）ほど寄る
+  private var zoomGesture: some Gesture {
+    MagnificationGesture()
+      .onChanged { value in
+        let origin = zoomOrigin ?? orbitRadius
+        if zoomOrigin == nil { zoomOrigin = origin }
+        orbitRadius = min(
+          max(origin / value, orbitRadiusRange.lowerBound), orbitRadiusRange.upperBound)
+      }
+      .onEnded { _ in zoomOrigin = nil }
   }
 }

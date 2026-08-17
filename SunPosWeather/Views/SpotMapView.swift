@@ -35,13 +35,6 @@ struct SpotMapView: View {
   @State private var editingSpot: ShootingSpot?
   @State private var editSubjectAzimuth: Double = 0
   @State private var editCameraAzimuth: Double = 0
-  @State private var simulate3DTarget: Simulate3DTarget?
-
-  private struct Simulate3DTarget: Identifiable {
-    let id = UUID()
-    let spot: ShootingSpot
-    let condition: SunCondition
-  }
 
   private var previewDateTime: Date {
     let cal = Calendar.current
@@ -162,12 +155,9 @@ struct SpotMapView: View {
               editCameraAzimuth = spot.cameraAzimuth
               editingSpot = spot
             },
-            onSave: { coordinate in quickSave(at: coordinate) },
+            onSave: { spot in quickSave(spot) },
             onDelete: { spot in deleteSpot(spot) },
-            onClose: { self.preview = nil },
-            onSimulate: { spot, condition in
-              simulate3DTarget = Simulate3DTarget(spot: spot, condition: condition)
-            }
+            onClose: { self.preview = nil }
           )
           .padding(.horizontal)
           .padding(.bottom, 8)
@@ -212,10 +202,6 @@ struct SpotMapView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(.regularMaterial)
       }
-      .sheet(item: $simulate3DTarget) { target in
-        TrainLight3DSimulatorView(spot: target.spot, condition: target.condition)
-          .presentationDetents([.large])
-      }
     }
   }
 
@@ -234,11 +220,16 @@ struct SpotMapView: View {
     preview = nil
   }
 
-  private func quickSave(at coordinate: CLLocationCoordinate2D) {
-    let spot = ShootingSpot(
-      name: "地点\(spots.count + 1)", latitude: coordinate.latitude, longitude: coordinate.longitude
-    )
+  /// プレビュー用の仮 spot（`SpotConditionCard.previewSpot`）をそのまま地点として登録する。
+  /// 探索中にシミュレーターで決めた進行方向（`subjectAzimuth`）や、取得済みの予報がそのまま
+  /// 引き継がれる（作り直すと両方とも既定値・空に戻ってしまう）
+  private func quickSave(_ spot: ShootingSpot) {
+    spot.name = "地点\(spots.count + 1)"
     modelContext.insert(spot)
+    for forecast in spot.forecasts {
+      forecast.spot = spot
+      modelContext.insert(forecast)
+    }
     try? modelContext.save()
     preview = .spot(spot)
   }

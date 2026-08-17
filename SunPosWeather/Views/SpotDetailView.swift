@@ -8,7 +8,6 @@ struct SpotDetailView: View {
   @State private var selectedDate = Date()
   @State private var isLoading = false
   @State private var errorMessage: String?
-  @State private var selectedCondition: SunCondition?
 
   private var filteredConditions: [SunCondition] {
     SunConditionCalculator.conditions(for: spot, on: selectedDate)
@@ -76,8 +75,7 @@ struct SpotDetailView: View {
       if !filteredConditions.isEmpty {
         Section {
           ForEach(filteredConditions) { condition in
-            ConditionRowView(
-              spot: spot, condition: condition, onSimulate: { selectedCondition = condition })
+            ConditionRowView(spot: spot, condition: condition)
           }
         } header: {
           Text(selectedDate.formatted(date: .long, time: .omitted))
@@ -97,10 +95,6 @@ struct SpotDetailView: View {
           Label("シミュレーター", systemImage: "sun.and.horizon")
         }
       }
-    }
-    .sheet(item: $selectedCondition) { condition in
-      TrainLight3DSimulatorView(spot: spot, condition: condition)
-        .presentationDetents([.large])
     }
   }
 

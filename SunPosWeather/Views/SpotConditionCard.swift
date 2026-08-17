@@ -10,10 +10,11 @@ struct SpotConditionCard: View {
   @Binding var day: Date
   @Binding var hour: Double
   let onEdit: (ShootingSpot) -> Void
-  let onSave: (CLLocationCoordinate2D) -> Void
+  /// 未登録座標のプレビューをそのまま地点として登録する。previewSpot をそのまま渡すため、
+  /// シミュレーターで探索した進行方向（`subjectAzimuth`）や取得済みの予報もそのまま引き継がれる
+  let onSave: (ShootingSpot) -> Void
   let onDelete: (ShootingSpot) -> Void
   let onClose: () -> Void
-  let onSimulate: (ShootingSpot, SunCondition) -> Void
 
   @Environment(\.modelContext) private var modelContext
   @State private var isLoading = false
@@ -21,6 +22,10 @@ struct SpotConditionCard: View {
   @State private var previewForecasts: [ForecastSample] = []
   /// プレビュー予報を取得した時刻。`ShootingSpot.lastFetchedAt` に相当するものが座標側には無いため持つ
   @State private var previewFetchedAt: Date?
+  /// 未登録座標でも光線シミュレーターを見せるための仮の地点。`modelContext.insert` していないので
+  /// SwiftData には存在しない（`spot.modelContext == nil` で判別できる）。ユーザーが「保存」を押すまでは
+  /// この場限りのオブジェクトで、探索中の向き変更が登録値を壊すことはない
+  @State private var previewSpot: ShootingSpot?
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
 
@@ -87,6 +92,13 @@ struct SpotConditionCard: View {
     }
   }
 
+  private var simulatorSpot: ShootingSpot? {
+    switch preview {
+    case .spot(let spot): return spot
+    case .coordinate: return previewSpot
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       header
@@ -122,21 +134,14 @@ struct SpotConditionCard: View {
 
       SunConditionSummaryBar(condition: condition)
 
-      if case .spot(let spot) = preview {
-        NavigationLink(destination: InteractiveSimulatorView(spot: spot)) {
+      // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
+      // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
+      if let simSpot = simulatorSpot {
+        NavigationLink(destination: InteractiveSimulatorView(spot: simSpot)) {
           Label("詳細を見る（1日の推移）", systemImage: "sun.and.horizon")
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .tint(.orange)
-
-        Button {
-          onSimulate(spot, condition)
-        } label: {
-          Label("シミュレート", systemImage: "cube.transparent")
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
         .tint(.orange)
       }
     }
@@ -155,11 +160,22 @@ struct SpotConditionCard: View {
         // 別の座標の予報を残さないよう、取得前に必ず捨てる
         previewForecasts = []
         previewFetchedAt = nil
+        // 予報の到着を待たせず、光線シミュレーターは太陽位置だけでも先に見せる
+        // （登録済み地点も quickSave 直後は forecasts が空のまま同じ画面に遷移できる）
+        previewSpot = ShootingSpot(
+          name: "地点プレビュー", latitude: coord.latitude, longitude: coord.longitude)
         isLoading = true
         let result = try? await WeatherService.previewForecast(
           latitude: coord.latitude, longitude: coord.longitude)
         previewForecasts = result?.samples ?? []
         previewFetchedAt = previewForecasts.isEmpty ? nil : result?.fetchedAt
+        previewSpot?.forecasts = previewForecasts.map { sample in
+          HourlyForecast(
+            time: sample.time, cloudCover: sample.cloudCover,
+            precipitationProbability: sample.precipitationProbability,
+            visibilityMeters: sample.visibilityMeters, conditionCode: sample.conditionCode)
+        }
+        previewSpot?.lastFetchedAt = previewFetchedAt
         isLoading = false
       }
     }
@@ -211,16 +227,18 @@ struct SpotConditionCard: View {
             onDelete(spot)
           }
         }
-      case .coordinate(let coord):
-        Button {
-          onSave(coord)
-        } label: {
-          Label("保存", systemImage: "square.and.arrow.down.fill")
-            .font(.subheadline.weight(.semibold))
+      case .coordinate:
+        if let previewSpot {
+          Button {
+            onSave(previewSpot)
+          } label: {
+            Label("保存", systemImage: "square.and.arrow.down.fill")
+              .font(.subheadline.weight(.semibold))
+          }
+          .buttonStyle(.borderedProminent)
+          .tint(.orange)
+          .controlSize(.small)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.orange)
-        .controlSize(.small)
       }
 
       Button(action: onClose) {

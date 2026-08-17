@@ -31,6 +31,14 @@ struct InteractiveSimulatorView: View {
   @State private var viewAzimuth: Double
   @State private var viewPitch: Double = 24
 
+  /// 被写体の進行方向。1日の光の推移を見ながらこの画面で決められるようにしてある
+  /// （順光になる時刻・向きを見比べるには、時刻を動かしながら向きも動かせる必要がある）
+  @State private var subjectAzimuth: Double
+  /// スライダーや地図タップで誤って進行方向を動かさないためのロック。
+  /// 登録済み地点は既に決まった値を持っているので既定でロック、保存前のプレビューは
+  /// これから決める段階なので既定で解除しておく
+  @State private var isDirectionLocked: Bool
+
   /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
   /// 計算し直していると、自動再生が目に見えて重くなる
   @State private var dailyConditions: [SunCondition] = []
@@ -52,6 +60,8 @@ struct InteractiveSimulatorView: View {
     _selectedMonth = State(initialValue: cal.component(.month, from: now))
     _selectedDay = State(initialValue: cal.component(.day, from: now))
     _viewAzimuth = State(initialValue: spot.cameraAzimuth)
+    _subjectAzimuth = State(initialValue: spot.subjectAzimuth)
+    _isDirectionLocked = State(initialValue: spot.modelContext != nil)
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
     _mapPosition = State(
       initialValue: .region(
@@ -118,8 +128,18 @@ struct InteractiveSimulatorView: View {
     LightGeometry.angularDifference(viewAzimuth, spot.cameraAzimuth) >= 0.5
   }
 
+  /// スライダーで動かした進行方向が、地点に登録された向きと違うか
+  private var hasUnsavedSubjectAzimuth: Bool {
+    LightGeometry.angularDifference(subjectAzimuth, spot.subjectAzimuth) >= 0.5
+  }
+
+  /// 保存前のプレビュー（地図タップ直後）から来た spot は modelContext に未登録。
+  /// その場合はまだ「壊すべき登録値」が無いので、進行方向はこの画面で動かした値を
+  /// そのまま spot に書き込んでよい（地点として保存すれば一緒に引き継がれる）
+  private var canPersistToSpot: Bool { spot.modelContext != nil }
+
   private var subjectEndCoord: CLLocationCoordinate2D {
-    spotCoord.offset(bearing: spot.subjectAzimuth, meters: 280)
+    spotCoord.offset(bearing: subjectAzimuth, meters: 280)
   }
 
   // MARK: - Body
@@ -130,8 +150,9 @@ struct InteractiveSimulatorView: View {
         VStack(spacing: 14) {
           sceneSection
           summarySection
-          canvasSection
+          subjectDirectionSection
           mapSection
+          canvasSection
         }
         .padding(.bottom, 10)
       }
@@ -166,7 +187,7 @@ struct InteractiveSimulatorView: View {
   private var sceneSection: some View {
     Train3DScene(
       genre: spot.genre,
-      subjectAzimuth: spot.subjectAzimuth,
+      subjectAzimuth: subjectAzimuth,
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation,
       cloudCover: condition.cloudCover,
@@ -192,7 +213,7 @@ struct InteractiveSimulatorView: View {
   /// 覗き回しただけで登録値が変わっては困るので、保存は明示ボタンに分ける
   @ViewBuilder
   private var saveCameraButton: some View {
-    if hasUnsavedCameraAzimuth {
+    if canPersistToSpot && hasUnsavedCameraAzimuth {
       Button {
         spot.cameraAzimuth = LightGeometry.normalizedAzimuth(viewAzimuth)
         try? modelContext.save()
@@ -232,12 +253,55 @@ struct InteractiveSimulatorView: View {
     .padding(.horizontal)
   }
 
+  // MARK: - 進行方向
+
+  /// 軸を持たないジャンル（風景）には向ける方位が存在しないので出さない
+  @ViewBuilder
+  private var subjectDirectionSection: some View {
+    if let axisLabel = spot.genre.subjectAxisLabel {
+      VStack(spacing: 4) {
+        HStack {
+          Label(axisLabel, systemImage: spot.genre.subjectAxisIcon)
+            .font(.caption.bold())
+            .foregroundStyle(spot.genre.axisColor)
+          Text(String(format: "%.0f°", subjectAzimuth))
+            .font(.system(.caption, design: .monospaced))
+            .foregroundStyle(.secondary)
+          Spacer()
+          if hasUnsavedSubjectAzimuth {
+            Button {
+              spot.subjectAzimuth = LightGeometry.normalizedAzimuth(subjectAzimuth)
+              if canPersistToSpot { try? modelContext.save() }
+            } label: {
+              Label("進行方向を保存", systemImage: "square.and.arrow.down")
+                .font(.caption2.bold())
+            }
+          }
+          // スライダーや地図タップで誤って動かさないためのロック。時刻を動かしながら
+          // 見比べているだけのときに一番触ってしまいやすいので、目立つ位置に置く
+          Button {
+            isDirectionLocked.toggle()
+          } label: {
+            Image(systemName: isDirectionLocked ? "lock.fill" : "lock.open.fill")
+              .font(.caption)
+              .foregroundStyle(isDirectionLocked ? .secondary : spot.genre.axisColor)
+          }
+          .buttonStyle(.plain)
+        }
+        Slider(value: $subjectAzimuth, in: 0...359, step: 1)
+          .tint(spot.genre.axisColor)
+          .disabled(isDirectionLocked)
+      }
+      .padding(.horizontal)
+    }
+  }
+
   // MARK: - 俯瞰図
 
   private var canvasSection: some View {
     SimulatorCanvas(
       genre: spot.genre,
-      subjectAzimuth: spot.subjectAzimuth,
+      subjectAzimuth: subjectAzimuth,
       // 3D で見ている向きをそのまま渡す。俯瞰図のカメラと画角の扇が 3D の視点に追従し、
       // 「上の 3D で見ている絵を、真上から見るとこうなる」という関係になる
       cameraAzimuth: viewAzimuth,
@@ -252,31 +316,49 @@ struct InteractiveSimulatorView: View {
   // MARK: - Map
 
   private var mapSection: some View {
-    Map(position: $mapPosition) {
-      Annotation("", coordinate: spotCoord) {
-        ZStack {
-          Circle().fill(Color.orange).frame(width: 22, height: 22)
-          Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(
-            .white)
-        }
-        .shadow(radius: 3)
+    VStack(alignment: .leading, spacing: 4) {
+      // 度数のスライダーだけでは実際の線路・滑走路がどちらを向いているか分からない。
+      // 衛星・地図上でタップした方向をそのまま進行方向にできるようにする
+      if spot.genre.subjectAxisLabel != nil {
+        Text(isDirectionLocked ? "進行方向はロック中（🔒をタップで解除）" : "地図をタップして進行方向を設定")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal)
       }
-      if let axisLabel = spot.genre.subjectAxisLabel {
-        MapPolyline(coordinates: [spotCoord, subjectEndCoord])
-          .stroke(spot.genre.axisColor, lineWidth: 3)
-        Annotation("", coordinate: subjectEndCoord) {
-          DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
+      MapReader { proxy in
+        Map(position: $mapPosition) {
+          Annotation("", coordinate: spotCoord) {
+            ZStack {
+              Circle().fill(Color.orange).frame(width: 22, height: 22)
+              Image(systemName: "camera.fill").font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+            }
+            .shadow(radius: 3)
+          }
+          if let axisLabel = spot.genre.subjectAxisLabel {
+            MapPolyline(coordinates: [spotCoord, subjectEndCoord])
+              .stroke(spot.genre.axisColor, lineWidth: 3)
+            Annotation("", coordinate: subjectEndCoord) {
+              DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
+            }
+          }
+        }
+        .mapStyle(.standard(elevation: .realistic))
+        .mapControls {
+          MapCompass()
+          MapScaleView()
+        }
+        .onTapGesture { point in
+          guard !isDirectionLocked, spot.genre.subjectAxisLabel != nil,
+            let tapped = proxy.convert(point, from: .local)
+          else { return }
+          subjectAzimuth = spotCoord.bearing(to: tapped)
         }
       }
+      .frame(height: 210)
+      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .padding(.horizontal)
     }
-    .mapStyle(.standard(elevation: .realistic))
-    .mapControls {
-      MapCompass()
-      MapScaleView()
-    }
-    .frame(height: 210)
-    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .padding(.horizontal)
   }
 
   // MARK: - 下部固定の操作系
