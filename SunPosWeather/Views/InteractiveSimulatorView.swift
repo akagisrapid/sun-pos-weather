@@ -270,16 +270,18 @@ struct InteractiveSimulatorView: View {
           Spacer()
           if hasUnsavedSubjectAzimuth {
             Button {
-              spot.subjectAzimuth = LightGeometry.normalizedAzimuth(subjectAzimuth)
-              if canPersistToSpot { try? modelContext.save() }
+              saveSubjectAzimuth()
             } label: {
               Label("進行方向を保存", systemImage: "square.and.arrow.down")
                 .font(.caption2.bold())
             }
           }
           // スライダーや地図タップで誤って動かさないためのロック。時刻を動かしながら
-          // 見比べているだけのときに一番触ってしまいやすいので、目立つ位置に置く
+          // 見比べているだけのときに一番触ってしまいやすいので、目立つ位置に置く。
+          // 「ロックする」＝この向きで確定、と読む人が多いため、再ロック時に未保存分もまとめて保存する
+          // （そうしないと、ロックしたのに保存されていないと誤解される）
           Button {
+            if !isDirectionLocked { saveSubjectAzimuth() }
             isDirectionLocked.toggle()
           } label: {
             Image(systemName: isDirectionLocked ? "lock.fill" : "lock.open.fill")
@@ -294,6 +296,11 @@ struct InteractiveSimulatorView: View {
       }
       .padding(.horizontal)
     }
+  }
+
+  private func saveSubjectAzimuth() {
+    spot.subjectAzimuth = LightGeometry.normalizedAzimuth(subjectAzimuth)
+    if canPersistToSpot { try? modelContext.save() }
   }
 
   // MARK: - 俯瞰図

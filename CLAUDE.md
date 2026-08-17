@@ -143,7 +143,7 @@ ContentView (TabView)
 ```
 
 - `SimulatorCanvas`（`Views/SimulatorCanvas.swift`）は `SpotListView` / `ConditionRowView` / `InteractiveSimulatorView` の3箇所から使う
-- 被写体の進行方向（`subjectAzimuth`）を決める場は `InteractiveSimulatorView` の1本の時間軸に一本化してある（かつては別 sheet の `TrainLight3DSimulatorView` が独自に持っていたが、1日の推移を見ながら向きを試せた方が実用的なので統合した）。度数のスライダーだけでは実際の線路・滑走路がどちらを向いているか分からないため、下部の `mapSection` を `MapReader` でタップ位置→座標に変換し（`SpotMapView` と同じ変換手段）、`spotCoord.bearing(to:)`（`Extensions.swift`）で方位を出して地図をタップするだけで進行方向を設定できるようにしてある。動かした向きは **地点に自動保存しない**（保存済み地点は明示の「進行方向を保存」ボタンを経由させ、覗き回しただけで登録値が変わらないようにしてある）。保存前のプレビュー地点（`spot.modelContext == nil`）だけは例外で、保護すべき登録値がまだ無いため動かした値をそのまま `spot.subjectAzimuth` へ書き込み、その後の「保存」で地点ごと引き継がれる。時刻を動かしながら見比べているだけのときにスライダーや地図タップで誤って動かしてしまいやすいので、`isDirectionLocked` でスライダーと地図タップ両方をロックできる。既定値は登録済み地点なら true（すでに決まった値がある）、保存前のプレビューなら false（これから決める段階）
+- 被写体の進行方向（`subjectAzimuth`）を決める場は `InteractiveSimulatorView` の1本の時間軸に一本化してある（かつては別 sheet の `TrainLight3DSimulatorView` が独自に持っていたが、1日の推移を見ながら向きを試せた方が実用的なので統合した）。度数のスライダーだけでは実際の線路・滑走路がどちらを向いているか分からないため、下部の `mapSection` を `MapReader` でタップ位置→座標に変換し（`SpotMapView` と同じ変換手段）、`spotCoord.bearing(to:)`（`Extensions.swift`）で方位を出して地図をタップするだけで進行方向を設定できるようにしてある。動かした向きは **地点に自動保存しない**（保存済み地点は明示の「進行方向を保存」ボタンを経由させ、覗き回しただけで登録値が変わらないようにしてある）。保存前のプレビュー地点（`spot.modelContext == nil`）だけは例外で、保護すべき登録値がまだ無いため動かした値をそのまま `spot.subjectAzimuth` へ書き込み、その後の「保存」で地点ごと引き継がれる。時刻を動かしながら見比べているだけのときにスライダーや地図タップで誤って動かしてしまいやすいので、`isDirectionLocked` でスライダーと地図タップ両方をロックできる。既定値は登録済み地点なら true（すでに決まった値がある）、保存前のプレビューなら false（これから決める段階）。**再ロック（🔓→🔒）時に未保存分もまとめて保存する**（`saveSubjectAzimuth()`）。「ロックする」を「この向きで確定」と読む人が多く、そこで保存されないと「保存したのに戻る」という体験になるため、独立した「進行方向を保存」ボタンと同じ処理をここでも呼ぶ
 - `Train3DScene` を画面から切り出してあるのは、RealityKit のシーン構築・更新ロジックと SwiftUI の画面構成を分けるため
 
 ### 光の向きは日をまたいでも変わらない（比較タブを廃した理由）
@@ -200,7 +200,7 @@ Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
 - `PBXFileSystemSynchronizedRootGroup` を使用しているため、`SunPosWeather/` 以下にファイルを追加するだけでターゲットに自動取り込みされる（`project.pbxproj` の手動編集不要）
 - SourceKit が「Cannot find type in scope」を出すことがあるが、これはサブディレクトリ間のクロス参照を SourceKit が単独解決できないだけであり、`xcodebuild` ではエラーにならない
 - RealityKit の `Entity` は MainActor 分離。**テストにも `@MainActor` を付けること**。付け忘れるとアサーションではなくテストホストごとクラッシュし、`Failed to launch app ... server died` という原因の分かりにくい失敗になる
-- 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。保存対象は `SpotConditionCard` がタップ直後に作る未登録の仮 spot（`previewSpot`、`modelContext` 未登録）そのものなので、`InteractiveSimulatorView` で探索した進行方向や取得済みの予報もそのまま引き継がれる。名前は「地点N」、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する
+- 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。保存対象は `SpotConditionCard` がタップ直後に作る未登録の仮 spot（`previewSpot`、`modelContext` 未登録）そのものなので、`InteractiveSimulatorView` で探索した進行方向や取得済みの予報もそのまま引き継がれる。名前は「地点N」、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する。**`previewSpot` は既存インスタンスがあれば必ず再利用する**こと（`previewSpot ?? ShootingSpot(...)`）。`.task(id: preview.id)` は `id` が変わらなくても、詳細画面へ push → pop して `SpotConditionCard` が再表示されるたびに再実行されるため、無条件に作り直すと `InteractiveSimulatorView` で設定した進行方向がそのたびに消える（実機で再現確認済み）
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある
 - 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替える。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `SpotDirectionEditPanel` のスライダーで手入力する。
 

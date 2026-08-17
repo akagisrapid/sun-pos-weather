@@ -160,22 +160,25 @@ struct SpotConditionCard: View {
         // 別の座標の予報を残さないよう、取得前に必ず捨てる
         previewForecasts = []
         previewFetchedAt = nil
-        // 予報の到着を待たせず、光線シミュレーターは太陽位置だけでも先に見せる
-        // （登録済み地点も quickSave 直後は forecasts が空のまま同じ画面に遷移できる）
-        previewSpot = ShootingSpot(
-          name: "地点プレビュー", latitude: coord.latitude, longitude: coord.longitude)
+        // 既に previewSpot があれば使い回す。ここで毎回作り直すと、InteractiveSimulatorView で
+        // 決めた進行方向（subjectAzimuth）が「詳細を見る→戻る→もう一度詳細を見る」のたびに
+        // 消えてしまう（.task(id:) はビューの再表示のたびに再実行されうる）
+        let spot =
+          previewSpot
+          ?? ShootingSpot(name: "地点プレビュー", latitude: coord.latitude, longitude: coord.longitude)
+        previewSpot = spot
         isLoading = true
         let result = try? await WeatherService.previewForecast(
           latitude: coord.latitude, longitude: coord.longitude)
         previewForecasts = result?.samples ?? []
         previewFetchedAt = previewForecasts.isEmpty ? nil : result?.fetchedAt
-        previewSpot?.forecasts = previewForecasts.map { sample in
+        spot.forecasts = previewForecasts.map { sample in
           HourlyForecast(
             time: sample.time, cloudCover: sample.cloudCover,
             precipitationProbability: sample.precipitationProbability,
             visibilityMeters: sample.visibilityMeters, conditionCode: sample.conditionCode)
         }
-        previewSpot?.lastFetchedAt = previewFetchedAt
+        spot.lastFetchedAt = previewFetchedAt
         isLoading = false
       }
     }
