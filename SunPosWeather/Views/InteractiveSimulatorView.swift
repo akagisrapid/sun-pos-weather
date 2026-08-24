@@ -18,9 +18,9 @@ struct InteractiveSimulatorView: View {
   @Environment(\.modelContext) private var modelContext
 
   /// 年も持つ。月日だけだと年末に翌年1月を選んだとき、今年の1月（＝過去）を指してしまう
-  @State private var selectedYear: Int
-  @State private var selectedMonth: Int
-  @State private var selectedDay: Int
+  /// 日付は 1 個の Date で持つ（常に 0 時ちょうど）。月日の Picker を別々に持つと
+  /// 年を変える手段が無く、「来年の同じ時期」という年跨ぎの用途が使えなくなる
+  @State private var selectedDay: Date
   @State private var selectedHour: Double
   @State private var mapPosition: MapCameraPosition
   @State private var isPlaying = false
@@ -56,9 +56,7 @@ struct InteractiveSimulatorView: View {
     let h = cal.component(.hour, from: now)
     let m = cal.component(.minute, from: now)
     _selectedHour = State(initialValue: Double(h) + Double(m) / 60.0)
-    _selectedYear = State(initialValue: cal.component(.year, from: now))
-    _selectedMonth = State(initialValue: cal.component(.month, from: now))
-    _selectedDay = State(initialValue: cal.component(.day, from: now))
+    _selectedDay = State(initialValue: cal.startOfDay(for: now))
     // 3D は必ずどこかから見るので視点自体は値を持つ。未設定の地点は北から見て始め、
     // 「この向きをカメラ向きに」で決めさせる（未設定のまま回している間は保存ボタンが出続ける）
     _viewAzimuth = State(initialValue: spot.cameraAzimuth ?? 0)
@@ -77,36 +75,17 @@ struct InteractiveSimulatorView: View {
     CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
   }
 
-  private var maxDayForMonth: Int {
-    var c = DateComponents()
-    c.year = selectedYear
-    c.month = selectedMonth
-    if let d = Calendar.current.date(from: c) {
-      return Calendar.current.range(of: .day, in: .month, for: d)?.count ?? 31
-    }
-    return 31
-  }
-
   private var currentDate: Date {
-    let totalMin = Int(selectedHour * 60)
-    return Calendar.current.date(
-      byAdding: .minute, value: totalMin, to: dayStart) ?? dayStart
+    let h = Int(selectedHour)
+    let m = Int((selectedHour - Double(h)) * 60)
+    return Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: dayStart) ?? dayStart
   }
 
-  private var dayStart: Date {
-    var c = DateComponents()
-    c.year = selectedYear
-    c.month = selectedMonth
-    c.day = min(selectedDay, maxDayForMonth)
-    c.hour = 0
-    c.minute = 0
-    c.second = 0
-    return Calendar.current.date(from: c) ?? Date()
-  }
+  private var dayStart: Date { Calendar.current.startOfDay(for: selectedDay) }
 
   /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める
   private var dayKey: String {
-    "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))-\(spot.forecasts.count)"
+    "\(dayStart.timeIntervalSince1970)-\(spot.forecasts.count)"
   }
 
   private var condition: SunCondition {
@@ -170,10 +149,7 @@ struct InteractiveSimulatorView: View {
           VStack(spacing: 1) {
             Text(spot.name)
               .font(.headline)
-            Text(
-              String(
-                format: "%d月%d日  %@", selectedMonth, min(selectedDay, maxDayForMonth), timeString)
-            )
+            Text("\(selectedDay.fullDayLabel)  \(timeString)")
             .font(.caption)
             .foregroundStyle(.orange)
           }
@@ -383,14 +359,8 @@ struct InteractiveSimulatorView: View {
   private var playbackBar: some View {
     VStack(spacing: 8) {
       HStack(spacing: 2) {
-        Picker("月", selection: $selectedMonth) {
-          ForEach(1...12, id: \.self) { m in Text("\(m)月").tag(m) }
-        }
-        .pickerStyle(.menu)
-        Picker("日", selection: $selectedDay) {
-          ForEach(1...maxDayForMonth, id: \.self) { d in Text("\(d)日").tag(d) }
-        }
-        .pickerStyle(.menu)
+        DatePicker("日付", selection: $selectedDay, displayedComponents: .date)
+          .labelsHidden()
 
         Spacer()
 
@@ -435,7 +405,7 @@ struct InteractiveSimulatorView: View {
         Text(timeString)
           .font(.system(.body, design: .monospaced))
           .foregroundStyle(.orange)
-          .frame(width: 56, alignment: .trailing)
+          .frame(minWidth: 56, alignment: .trailing)
       }
     }
     .padding(.horizontal)
@@ -478,10 +448,9 @@ struct InteractiveSimulatorView: View {
 
   // MARK: - Helpers
 
+  /// 表示は現地の書式に任せる（12 時間表記の地域では AM/PM が出る）
   private var timeString: String {
-    let h = Int(selectedHour)
-    let m = Int((selectedHour - Double(h)) * 60)
-    return String(format: "%02d:%02d", h, m)
+    currentDate.formatted(date: .omitted, time: .shortened)
   }
 }
 

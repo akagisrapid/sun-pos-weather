@@ -28,7 +28,6 @@ struct SpotListView: View {
           DatePicker(
             "日時", selection: $referenceDate, displayedComponents: [.date, .hourAndMinute]
           )
-          .environment(\.locale, Locale(identifier: "ja_JP"))
 
           if isShiftedFromNow {
             Button {

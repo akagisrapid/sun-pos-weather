@@ -80,7 +80,7 @@ struct SpotDetailView: View {
             ConditionRowView(spot: spot, condition: condition)
           }
         } header: {
-          Text(selectedDate.formatted(date: .long, time: .omitted))
+          Text(selectedDate.fullDayLabel)
         }
       } else if !spot.forecasts.isEmpty {
         Section {

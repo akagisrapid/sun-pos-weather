@@ -62,15 +62,6 @@ struct SpotConditionCard: View {
     return String(format: "%02d:%02d", h, m)
   }
 
-  /// 年を含めない「7月23日(木)」形式の日付ラベル。
-  /// 撮影地点の天気予報は当日から7日先までしか扱わないため、年をまたぐ選択自体が発生しない前提
-  private var dayLabel: String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "ja_JP")
-    formatter.dateFormat = "M月d日(E)"
-    return formatter.string(from: day)
-  }
-
   /// 週間予報の日別要約。地点を探している段階では「今週どの日に行けるか」が先に来る。
   /// 登録済み地点は保存済みの forecasts、未登録座標はその場で取得したプレビューから畳む
   private var weeklySummaries: [DailyForecastSummary] {
@@ -111,13 +102,12 @@ struct SpotConditionCard: View {
         Button {
           showDatePicker = true
         } label: {
-          Label(dayLabel, systemImage: "calendar")
+          Label(day.dayLabel, systemImage: "calendar")
             .font(.subheadline)
         }
         .popover(isPresented: $showDatePicker) {
           DatePicker("日付", selection: $day, displayedComponents: .date)
             .datePickerStyle(.graphical)
-            .environment(\.locale, Locale(identifier: "ja_JP"))
             .frame(minWidth: 320, minHeight: 360)
             .padding()
             .presentationCompactAdaptation(.popover)
