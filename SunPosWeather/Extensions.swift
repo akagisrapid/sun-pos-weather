@@ -27,6 +27,20 @@ extension CLLocationCoordinate2D {
   }
 }
 
+extension Calendar {
+  /// その日（date を含むカレンダー日）の実際の長さ（分）。
+  ///
+  /// 夏時間の切り替え日は 23 時間 / 25 時間になる。24 時間固定で走査すると、
+  /// 春の切り替え日は翌日へ 1 時間はみ出し（＝翌朝の予報が今日のチャート左端に描かれる）、
+  /// 秋の切り替え日は最後の 1 時間を取りこぼす。国内では起きないが、
+  /// 夏時間のある地域では日の入りや雲量の推移がそのぶんずれる
+  func minutesInDay(containing date: Date) -> Int {
+    let start = startOfDay(for: date)
+    let next = self.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400)
+    return Int(next.timeIntervalSince(start) / 60)
+  }
+}
+
 extension Date {
   /// 「08/25(月)」。日付表示はアプリ全体でこの様式に揃える（曜日は日本語）
   var dayLabel: String { Self.dayFormatter.string(from: self) }

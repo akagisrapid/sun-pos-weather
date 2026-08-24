@@ -107,7 +107,7 @@ enum SolarCalculator {
     let calendar = Calendar.current
     let dayStart = calendar.startOfDay(for: date)
     let stepMinutes = 10
-    let totalSteps = 24 * 60 / stepMinutes
+    let totalSteps = calendar.minutesInDay(containing: date) / stepMinutes
     let riseThreshold = threshold(ridgeElevation: sunriseRidge)
     let setThreshold = threshold(ridgeElevation: sunsetRidge)
 
@@ -152,7 +152,7 @@ enum SolarCalculator {
     let calendar = Calendar.current
     let dayStart = calendar.startOfDay(for: date)
     let stepMinutes = 10
-    let totalSteps = 24 * 60 / stepMinutes
+    let totalSteps = calendar.minutesInDay(containing: date) / stepMinutes
 
     var windows: [DateInterval] = []
     var windowStart: Date?
@@ -189,7 +189,8 @@ enum SolarCalculator {
     let minElevation = -2.0
     let calendar = Calendar.current
     let dayStart = calendar.startOfDay(for: date)
-    return stride(from: 0, through: 24 * 60, by: 5).compactMap { minutes in
+    return stride(from: 0, through: calendar.minutesInDay(containing: date), by: 5).compactMap {
+      minutes in
       guard let t = calendar.date(byAdding: .minute, value: minutes, to: dayStart) else {
         return nil
       }
