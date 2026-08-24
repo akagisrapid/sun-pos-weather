@@ -4,7 +4,8 @@ import SwiftUI
 struct SpotDirectionEditPanel: View {
   let spot: ShootingSpot
   @Binding var subjectAzimuth: Double
-  @Binding var cameraAzimuth: Double
+  /// nil は未設定。スライダーを触った時点で値が入る（触るまでは「未設定」と表示する）
+  @Binding var cameraAzimuth: Double?
 
   @Environment(\.modelContext) private var modelContext
   @Environment(\.dismiss) private var dismiss
@@ -15,7 +16,7 @@ struct SpotDirectionEditPanel: View {
   @State private var sunriseRidge: Double
   @State private var sunsetRidge: Double
 
-  init(spot: ShootingSpot, subjectAzimuth: Binding<Double>, cameraAzimuth: Binding<Double>) {
+  init(spot: ShootingSpot, subjectAzimuth: Binding<Double>, cameraAzimuth: Binding<Double?>) {
     self.spot = spot
     self._subjectAzimuth = subjectAzimuth
     self._cameraAzimuth = cameraAzimuth
@@ -115,7 +116,10 @@ struct SpotDirectionEditPanel: View {
           label: "カメラ向き",
           systemImage: "camera",
           color: .teal,
-          azimuth: $cameraAzimuth
+          // スライダーは値を必要とするので 0 から始めるが、触るまでは「未設定」と表示する。
+          // 触った時点で設定済みになる（0° を掴まされたのか決めた 0° なのかを区別する）
+          azimuth: Binding(get: { cameraAzimuth ?? 0 }, set: { cameraAzimuth = $0 }),
+          isUnset: cameraAzimuth == nil
         )
         Divider().padding(.leading, 52)
         ridgeRow(label: "日の出側の稜線", systemImage: "sunrise", elevation: $sunriseRidge)
@@ -153,7 +157,8 @@ struct SpotDirectionEditPanel: View {
   }
 
   private func directionRow(
-    label: String, systemImage: String, color: Color, azimuth: Binding<Double>
+    label: String, systemImage: String, color: Color, azimuth: Binding<Double>,
+    isUnset: Bool = false
   ) -> some View {
     HStack(spacing: 12) {
       Image(systemName: systemImage)
@@ -166,10 +171,10 @@ struct SpotDirectionEditPanel: View {
           Text(label)
             .font(.subheadline)
           Spacer()
-          Text(compassLabel(azimuth.wrappedValue))
+          Text(isUnset ? "未設定" : compassLabel(azimuth.wrappedValue))
             .font(.system(.subheadline, design: .monospaced))
-            .foregroundStyle(color)
-          Text(String(format: "%.0f°", azimuth.wrappedValue))
+            .foregroundStyle(isUnset ? .secondary : color)
+          Text(isUnset ? "—" : String(format: "%.0f°", azimuth.wrappedValue))
             .font(.system(.caption, design: .monospaced))
             .foregroundStyle(.secondary)
             .frame(width: 36, alignment: .trailing)

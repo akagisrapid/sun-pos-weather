@@ -26,7 +26,9 @@ struct SimulatorCanvas: View {
 
   let genre: SpotGenre
   let subjectAzimuth: Double?
-  let cameraAzimuth: Double
+  /// カメラ向き。nil（未設定）ではカメラと画角の扇を描かない。仮に真北へ置くと、
+  /// 決めてもいない向きから被写体を見ている図になる（`subjectAzimuth` の nil と同じ扱い）
+  let cameraAzimuth: Double?
   let sunAzimuth: Double
   let sunElevation: Double
   /// その時刻の雲量。nil は「予報なし」（＝快晴ではない）。デフォルト値を持たせていないのは、
@@ -35,7 +37,7 @@ struct SimulatorCanvas: View {
   var style: Style = .full
 
   init(
-    genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double,
+    genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double?,
     sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, style: Style = .full
   ) {
     self.genre = genre
@@ -383,6 +385,7 @@ struct SimulatorCanvas: View {
   /// カメラは被写体から「カメラ方位の逆方向」に置く（カメラは被写体を向いているため）。
   /// 画角を薄い扇で描くことで、被写体のどの面をカメラが見ているかを示す
   private func drawCamera(ctx: GraphicsContext, center: CGPoint, radius: CGFloat) {
+    guard let cameraAzimuth else { return }
     let camAzimuth = (cameraAzimuth + 180).truncatingRemainder(dividingBy: 360)
     let distance = radius * cameraDistanceRatio
     let camPt = point(from: center, azimuth: camAzimuth, distance: distance)
@@ -477,6 +480,8 @@ struct SimulatorCanvas: View {
       color = sharpnessForCaption == .crisp || sharpnessForCaption == .soft ? .orange : .secondary
     case .belowHorizon:
       color = .indigo
+    case .cameraUnset:
+      color = .secondary
     }
     ctx.draw(
       Text(text).font(.system(size: 11, weight: .semibold)).foregroundColor(color),

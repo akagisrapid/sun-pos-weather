@@ -8,7 +8,11 @@ final class ShootingSpot {
   var latitude: Double
   var longitude: Double
   @Attribute(originalName: "trainAzimuth") var subjectAzimuth: Double
-  var cameraAzimuth: Double
+  /// カメラが向いている方位。**nil は「まだ決めていない」**（0 は真北を向いていることを意味する）。
+  /// 地図タップの即時登録（`SpotMapView.quickSave`）は向きを聞かずに地点を作るので、
+  /// 既定値を 0 にすると全地点が「真北を向いている」ことになり、一覧の順光・逆光ラベルが
+  /// 決めてもいない値を根拠に並ぶ。未設定を未設定として持ち、決まるまで光の向きを語らない
+  var cameraAzimuth: Double?
   var createdAt: Date
   // NOTE: 既存データは railway 扱いとして軽量マイグレーション（旧仕様が鉄道特化のため）。
   // リリース後にケースを増やす場合は VersionedSchema 化を検討すること。
@@ -27,7 +31,7 @@ final class ShootingSpot {
 
   init(
     name: String, latitude: Double, longitude: Double,
-    subjectAzimuth: Double = 0, cameraAzimuth: Double = 0,
+    subjectAzimuth: Double = 0, cameraAzimuth: Double? = nil,
     genre: SpotGenre = .railway
   ) {
     self.id = UUID()
