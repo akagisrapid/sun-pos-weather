@@ -10,6 +10,8 @@ struct SpotDirectionEditPanel: View {
   @Environment(\.modelContext) private var modelContext
   @Environment(\.dismiss) private var dismiss
 
+  /// 現地で構えた向きをそのまま取り込むためのコンパス。パネルを開いている間だけ回す
+  @State private var compass = CompassHeading()
   @State private var showDeleteConfirm = false
   @State private var genre: SpotGenre
   @State private var name: String
@@ -154,6 +156,8 @@ struct SpotDirectionEditPanel: View {
       .padding(.horizontal)
       .padding(.vertical, 12)
     }
+    .onAppear { compass.start() }
+    .onDisappear { compass.stop() }
   }
 
   private func directionRow(
@@ -171,6 +175,21 @@ struct SpotDirectionEditPanel: View {
           Text(label)
             .font(.subheadline)
           Spacer()
+          // 現地では度数を当てるより、その方向へ端末を向ける方が速くて正確。
+          // 真方位が取れているときだけ出す（磁気方位で代用すると偏角のぶん時刻がずれる）
+          if let heading = compass.trueHeading {
+            Button {
+              azimuth.wrappedValue = heading
+            } label: {
+              Image(systemName: "location.north.line.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(color)
+                .padding(6)
+                .background(color.opacity(0.12), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(label)をいま端末が向いている方向にする")
+          }
           Text(isUnset ? "未設定" : compassLabel(azimuth.wrappedValue))
             .font(.system(.subheadline, design: .monospaced))
             .foregroundStyle(isUnset ? .secondary : color)
