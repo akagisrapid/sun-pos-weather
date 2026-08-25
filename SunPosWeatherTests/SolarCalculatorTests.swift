@@ -135,6 +135,34 @@ struct SolarCalculatorTests {
     }
   }
 
+  /// 入射区分の時間帯は日の出から日の入りまでを隙間なく覆い、隣り合う区分が重複しない。
+  /// 南向きのカメラなら、南中する正午前後は太陽が正面＝逆光になる
+  @Test func incidenceWindowsCoverDaylightWithoutGaps() {
+    withJSTDefault {
+      let date = referenceDate(year: 2026, month: 3, day: 21)
+      let times = SolarCalculator.sunTimes(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+      let windows = SolarCalculator.incidenceWindows(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, cameraAzimuth: 180)
+
+      guard let sunrise = times.sunrise, let sunset = times.sunset,
+        let first = windows.first, let last = windows.last
+      else {
+        Issue.record("春分の東京では日の出・日の入りと入射区分の時間帯が存在するはず")
+        return
+      }
+      #expect(first.interval.start == sunrise)
+      #expect(last.interval.end == sunset)
+      // 隣り合う時間帯は端点を共有する（＝隙間も重複もない）
+      #expect(zip(windows, windows.dropFirst()).allSatisfy { $0.interval.end == $1.interval.start })
+      #expect(zip(windows, windows.dropFirst()).allSatisfy { $0.incidence != $1.incidence })
+
+      let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: date)!
+      let atNoon = windows.first { $0.interval.contains(noon) }
+      #expect(atNoon?.incidence == .back)
+    }
+  }
+
   private func referenceDate(year: Int, month: Int, day: Int) -> Date {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!

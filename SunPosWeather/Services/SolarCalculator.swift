@@ -179,6 +179,53 @@ enum SolarCalculator {
     return windows
   }
 
+  // MARK: - 光の向きの推移
+
+  /// カメラ向きに対する入射区分（順光・サイド光・逆光…）が、その日どの時間帯に当たるか。
+  ///
+  /// 「この地点は何時ごろ順光か」は 1 時間ごとの行をスクロールして探すものではないので、
+  /// 区分が切り替わる時刻だけを取り出す。**順位は付けない** — 順光を求める人も逆光を
+  /// 求める人もいる（CLAUDE.md「設計方針: スコアを持たない」）。
+  ///
+  /// 走査するのは日の出〜日の入り（稜線の遮蔽を含む）の間だけ。直射光が無い時間帯に
+  /// 入射区分を言うのは嘘になる。白夜・極夜は空配列。
+  /// 区切りは 10 分精度（`goldenHourWindows` と同じ刻み）
+  static func incidenceWindows(
+    latitude: Double, longitude: Double, date: Date, cameraAzimuth: Double,
+    sunriseRidge: Double = 0, sunsetRidge: Double = 0
+  ) -> [IncidenceWindow] {
+    let times = sunTimes(
+      latitude: latitude, longitude: longitude, date: date,
+      sunriseRidge: sunriseRidge, sunsetRidge: sunsetRidge)
+    guard let sunrise = times.sunrise, let sunset = times.sunset, sunrise < sunset else {
+      return []
+    }
+
+    func incidence(at time: Date) -> LightGeometry.Incidence {
+      LightGeometry.incidence(
+        cameraAzimuth: cameraAzimuth,
+        sunAzimuth: position(latitude: latitude, longitude: longitude, date: time).azimuth)
+    }
+
+    var windows: [IncidenceWindow] = []
+    var current = incidence(at: sunrise)
+    var windowStart = sunrise
+    var time = sunrise
+
+    while time < sunset {
+      time = min(time.addingTimeInterval(600), sunset)
+      let next = incidence(at: time)
+      guard next != current else { continue }
+      windows.append(
+        IncidenceWindow(incidence: current, interval: DateInterval(start: windowStart, end: time)))
+      current = next
+      windowStart = time
+    }
+    windows.append(
+      IncidenceWindow(incidence: current, interval: DateInterval(start: windowStart, end: sunset)))
+    return windows
+  }
+
   // MARK: - 日周軌道
 
   /// 指定日の太陽の軌道を、時刻つきで返す。AR のカメラ映像に軌道を重ねて描くためのもの。
@@ -223,6 +270,13 @@ enum SolarCalculator {
 struct SunTimes {
   let sunrise: Date?
   let sunset: Date?
+}
+
+/// 入射区分が続く時間帯。`SolarCalculator.incidenceWindows` が返す
+struct IncidenceWindow: Identifiable {
+  var id: Date { interval.start }
+  let incidence: LightGeometry.Incidence
+  let interval: DateInterval
 }
 
 /// 太陽の軌道上の 1 点（`SolarPosition` に時刻を添えたもの）
