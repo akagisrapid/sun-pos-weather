@@ -25,6 +25,8 @@ struct SunPosWeatherApp: App {
   var body: some Scene {
     WindowGroup {
       ContentView()
+        // 日付・時刻の表示様式をアプリ全体で yyyy/MM/dd に揃える（UI は日本語前提）
+        .environment(\.locale, Locale(identifier: "ja_JP"))
     }
     .modelContainer(sharedModelContainer)
   }

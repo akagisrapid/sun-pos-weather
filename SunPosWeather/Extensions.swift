@@ -1,4 +1,5 @@
 import CoreLocation
+import Foundation
 
 extension CLLocationCoordinate2D {
   func offset(bearing degrees: Double, meters: Double) -> CLLocationCoordinate2D {
@@ -23,5 +24,23 @@ extension CLLocationCoordinate2D {
     let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
     let degrees = atan2(y, x) * 180 / .pi
     return (degrees + 360).truncatingRemainder(dividingBy: 360)
+  }
+}
+
+extension Date {
+  /// 「08/25(月)」。日付表示はアプリ全体でこの様式に揃える（曜日は日本語）
+  var dayLabel: String { Self.dayFormatter.string(from: self) }
+
+  /// 「2026/08/25(月)」。年をまたぐ選択があり得る画面（日付ピッカーのある画面）で使う
+  var fullDayLabel: String { Self.fullDayFormatter.string(from: self) }
+
+  private static let dayFormatter = formatter("MM/dd(E)")
+  private static let fullDayFormatter = formatter("yyyy/MM/dd(E)")
+
+  private static func formatter(_ format: String) -> DateFormatter {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "ja_JP")
+    f.dateFormat = format
+    return f
   }
 }

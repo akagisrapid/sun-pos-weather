@@ -77,18 +77,14 @@ struct WeeklyForecastStrip: View {
     .buttonStyle(.plain)
   }
 
-  /// 「今日」「明日」以外は「8/8(土)」。年は入れない（予報は7日先までなので年をまたいでも読み違えない）
+  /// 「今日」「明日」以外は「08/08(土)」。年は入れない（予報は7日先までなので年をまたいでも読み違えない）
   private func dayLabel(for day: Date) -> String {
     let today = calendar.startOfDay(for: Date())
     let diff = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: day)).day
     switch diff {
     case 0: return "今日"
     case 1: return "明日"
-    default:
-      let formatter = DateFormatter()
-      formatter.locale = Locale(identifier: "ja_JP")
-      formatter.dateFormat = "M/d(E)"
-      return formatter.string(from: day)
+    default: return day.dayLabel
     }
   }
 }
