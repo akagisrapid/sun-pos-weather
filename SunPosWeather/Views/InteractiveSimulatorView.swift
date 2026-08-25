@@ -59,7 +59,9 @@ struct InteractiveSimulatorView: View {
     _selectedYear = State(initialValue: cal.component(.year, from: now))
     _selectedMonth = State(initialValue: cal.component(.month, from: now))
     _selectedDay = State(initialValue: cal.component(.day, from: now))
-    _viewAzimuth = State(initialValue: spot.cameraAzimuth)
+    // 3D は必ずどこかから見るので視点自体は値を持つ。未設定の地点は北から見て始め、
+    // 「この向きをカメラ向きに」で決めさせる（未設定のまま回している間は保存ボタンが出続ける）
+    _viewAzimuth = State(initialValue: spot.cameraAzimuth ?? 0)
     _subjectAzimuth = State(initialValue: spot.subjectAzimuth)
     _isDirectionLocked = State(initialValue: spot.modelContext != nil)
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
@@ -123,9 +125,11 @@ struct InteractiveSimulatorView: View {
       sunElevation: condition.sunElevation)
   }
 
-  /// 3D で回した向きが、地点に登録されたカメラ向きと違うか
+  /// 3D で回した向きが、地点に登録されたカメラ向きと違うか。
+  /// 未設定の地点は常に「未保存」＝保存ボタンを出し続ける（決めさせるのがこの画面の役目）
   private var hasUnsavedCameraAzimuth: Bool {
-    LightGeometry.angularDifference(viewAzimuth, spot.cameraAzimuth) >= 0.5
+    guard let saved = spot.cameraAzimuth else { return true }
+    return LightGeometry.angularDifference(viewAzimuth, saved) >= 0.5
   }
 
   /// スライダーで動かした進行方向が、地点に登録された向きと違うか
@@ -134,7 +138,7 @@ struct InteractiveSimulatorView: View {
   }
 
   /// 保存前のプレビュー（地図タップ直後）から来た spot は modelContext に未登録。
-  /// その場合はまだ「壊すべき登録値」が無いので、進行方向はこの画面で動かした値を
+  /// その場合はまだ「壊すべき登録値」が無いので、進行方向もカメラ向きもこの画面で動かした値を
   /// そのまま spot に書き込んでよい（地点として保存すれば一緒に引き継がれる）
   private var canPersistToSpot: Bool { spot.modelContext != nil }
 
@@ -213,10 +217,9 @@ struct InteractiveSimulatorView: View {
   /// 覗き回しただけで登録値が変わっては困るので、保存は明示ボタンに分ける
   @ViewBuilder
   private var saveCameraButton: some View {
-    if canPersistToSpot && hasUnsavedCameraAzimuth {
+    if hasUnsavedCameraAzimuth {
       Button {
-        spot.cameraAzimuth = LightGeometry.normalizedAzimuth(viewAzimuth)
-        try? modelContext.save()
+        saveCameraAzimuth()
       } label: {
         Label("この向きをカメラ向きに", systemImage: "square.and.arrow.down")
           .font(.caption2.bold())
@@ -227,6 +230,13 @@ struct InteractiveSimulatorView: View {
       .buttonStyle(.plain)
       .padding(10)
     }
+  }
+
+  /// 進行方向と同じ扱い。未登録プレビューでも spot に書いておけば「地図タップ → 3D で向きを
+  /// 合わせる → 保存」で引き継がれる（context への保存だけが登録済み地点限定）
+  private func saveCameraAzimuth() {
+    spot.cameraAzimuth = LightGeometry.normalizedAzimuth(viewAzimuth)
+    if canPersistToSpot { try? modelContext.save() }
   }
 
   // MARK: - Summary

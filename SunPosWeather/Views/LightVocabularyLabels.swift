@@ -20,7 +20,7 @@ struct IncidenceLabel: View {
     self.font = font
   }
 
-  init(cameraAzimuth: Double, sunAzimuth: Double, sunElevation: Double, font: Font = .caption) {
+  init(cameraAzimuth: Double?, sunAzimuth: Double, sunElevation: Double, font: Font = .caption) {
     self.illumination = LightGeometry.illumination(
       cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth, sunElevation: sunElevation)
     self.font = font
@@ -46,7 +46,8 @@ struct ShadowSharpnessLabel: View {
   var font: Font = .caption2
 
   var body: some View {
-    if case .sunlit = illumination {
+    // 影の出方は雲量だけで決まるので、カメラ向きが未設定でも太陽さえ出ていれば言える
+    if illumination.hasDirectSun {
       Text(LightGeometry.shadowSharpness(cloudCover: cloudCover).label)
         .font(font)
         .foregroundStyle(.secondary)

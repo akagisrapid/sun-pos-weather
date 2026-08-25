@@ -34,7 +34,7 @@ struct SpotMapView: View {
   @State private var previewHour: Double = Self.currentHour()
   @State private var editingSpot: ShootingSpot?
   @State private var editSubjectAzimuth: Double = 0
-  @State private var editCameraAzimuth: Double = 0
+  @State private var editCameraAzimuth: Double?
 
   private var previewDateTime: Date {
     let cal = Calendar.current

@@ -33,7 +33,9 @@ struct SpotDetailView: View {
         }
         LabeledContent(
           "カメラ向き",
-          value: String(format: "%.0f° %@", spot.cameraAzimuth, compassLabel(spot.cameraAzimuth)))
+          value: spot.cameraAzimuth.map {
+            String(format: "%.0f° %@", $0, compassLabel($0))
+          } ?? "未設定")
       } header: {
         Text("地点情報")
       }

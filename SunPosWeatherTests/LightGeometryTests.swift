@@ -216,6 +216,32 @@ struct LightGeometryTests {
         == LightGeometry.description(illumination: dark, cloudCover: 100))
   }
 
+  // MARK: - カメラ向き未設定
+
+  /// カメラ向きが決まっていない地点で 0°（真北）に落とすと、決めてもいない向きを根拠に
+  /// 順光・逆光を語ることになる。未設定は未設定のまま扱う
+  @Test func unsetCameraAzimuthDoesNotFallBackToNorth() {
+    let unset = LightGeometry.illumination(
+      cameraAzimuth: nil, sunAzimuth: 180, sunElevation: 30)
+    let north = LightGeometry.illumination(cameraAzimuth: 0, sunAzimuth: 180, sunElevation: 30)
+
+    #expect(unset.incidence == nil)
+    #expect(north.incidence == .front)
+    #expect(unset.label != north.label)
+    // 影の出方は雲量だけで決まるので、向きが未設定でも太陽が出ていれば言える
+    #expect(unset.hasDirectSun)
+    let text = LightGeometry.description(illumination: unset, cloudCover: 10)
+    #expect(text.contains("未設定"))
+    #expect(text.contains(LightGeometry.ShadowSharpness.crisp.label))
+  }
+
+  /// 太陽が出ていないことはカメラ向きを知らなくても言える。未設定より地平線下が優先
+  @Test func belowHorizonWinsOverUnsetCamera() {
+    let night = LightGeometry.illumination(cameraAzimuth: nil, sunAzimuth: 180, sunElevation: -4)
+    #expect(!night.hasDirectSun)
+    #expect(night.label == LightGeometry.Illumination.belowHorizon.label)
+  }
+
   // MARK: - 視程（大気の抜け）
 
   @Test func clarityFollowsVisibility() {

@@ -126,29 +126,43 @@ enum LightGeometry {
     case sunlit(Incidence)
     /// 太陽が地平線下。方位はあるが直射光は無い
     case belowHorizon
+    /// 太陽は出ているが、地点のカメラ向きが未設定で入射区分を決められない。
+    /// 既定値の 0°（真北）で代用すると、決めてもいない向きを根拠に順光・逆光を語ることになる
+    case cameraUnset
 
     var incidence: Incidence? {
       if case .sunlit(let value) = self { return value }
       return nil
     }
 
+    /// 直射光があるか（＝影の話ができるか）。カメラ向きが未設定でも太陽は出ている
+    var hasDirectSun: Bool {
+      if case .belowHorizon = self { return false }
+      return true
+    }
+
     var label: String {
       switch self {
       case .sunlit(let incidence): return incidence.label
       case .belowHorizon: return "直射光なし"
+      case .cameraUnset: return "カメラ向き未設定"
       }
     }
   }
 
   /// カメラ方位と太陽方位から入射区分を求める。
   /// - Parameters:
-  ///   - cameraAzimuth: カメラが向いている方位（真北0°・時計回り）
+  ///   - cameraAzimuth: カメラが向いている方位（真北0°・時計回り）。**nil は「未設定」**で、
+  ///     0°（真北）に落とさず `.cameraUnset` を返す。順光・逆光を語る画面はすべてここを通るので、
+  ///     未設定の地点で光の向きが言い切られるのをこの一点で止められる
   ///   - sunAzimuth: 太陽の方位（同上）
   ///   - sunElevation: 太陽の仰角。0°以下では直射光が無いものとして扱う
-  static func illumination(cameraAzimuth: Double, sunAzimuth: Double, sunElevation: Double)
+  static func illumination(cameraAzimuth: Double?, sunAzimuth: Double, sunElevation: Double)
     -> Illumination
   {
+    // 地平線下の判定を先に置く。太陽が出ていないことはカメラ向きを知らなくても言える
     guard sunElevation > 0 else { return .belowHorizon }
+    guard let cameraAzimuth else { return .cameraUnset }
     return .sunlit(incidence(cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth))
   }
 
@@ -258,6 +272,10 @@ enum LightGeometry {
     switch illumination {
     case .belowHorizon:
       return "太陽は地平線の下（直射光なし）"
+    case .cameraUnset:
+      // 光の質（影の出方）は雲量だけで決まるのでカメラ向きが無くても言える。
+      // 言えないのは向き（順光・逆光）だけなので、そこだけを未設定と断る
+      return "カメラ向き未設定 ・ \(shadowSharpness(cloudCover: cloudCover).label)"
     case .sunlit(let incidence):
       let sharpness = shadowSharpness(cloudCover: cloudCover)
       switch sharpness {

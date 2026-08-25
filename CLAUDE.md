@@ -188,6 +188,7 @@ Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
 
 かつては 3D が `.realityViewCameraControls(.orbit)` の自由回転で、`cameraAzimuth` とまったく無関係だった。同じ画面で二つの違うカメラを見せることになり、「カメラ向きを指定しているように見えて何も起きない」状態になっていた。
 
+- **`cameraAzimuth` は `Double?` で、nil は「まだ決めていない」**（0 は真北を向いている、という別の意味を持つ）。地図タップの即時登録は向きを聞かずに地点を作るので、既定 0 のままだと一覧の順光・逆光ラベルが決めてもいない値を根拠に並ぶ。`LightGeometry.illumination(cameraAzimuth:)` が nil を受けて `.cameraUnset` を返し、光の向きを語る画面はすべてここを通るので、**未設定を 0 に落とす `?? 0` を呼び出し側に書かないこと**（`SimulatorCanvas` は nil でカメラと画角の扇を描かない、`SpotDetailView` の光の向きの推移は決める場所へ送る）。例外は 3D の視点だけで、あちらは必ずどこかから見る必要があるため nil でも 0 から始めて「この向きをカメラ向きに」で決めさせる
 - `Train3DScene` は `PerspectiveCamera` を自前で持ち、`viewAzimuth` / `viewPitch`（Binding）から球面座標でカメラ位置を決める。**`.realityViewCameraControls` は使わない** — 視点の方位を読み取れないため、これに任せた時点でアプリ側が「どちらから見ているか」を知る手段を失う
 - `viewAzimuth` は「カメラが向いている方位」。カメラ自体は反対側（`viewAzimuth + 180`）に立つ。俯瞰図の `drawCamera` と同じ約束にしてある
 - ドラッグ開始時の値を `dragOrigin` に退避すること。`DragGesture.translation` は開始点からの累積なので、退避しないと回転が加速する
