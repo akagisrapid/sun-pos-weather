@@ -21,7 +21,8 @@ struct SunConditionCalculatorTests {
     return (cal, date)
   }
 
-  @Test func conditionsForOtherDayAreExcluded() {
+  /// 時間軸は予報ではなく時刻から作る。隣の日の予報がこの日の行に混ざらないこと
+  @Test func conditionsCoverTheDayAndTakeOnlyThatDaysForecast() {
     let spot = makeSpot()
     let (cal, day1) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
     let day2 = cal.date(byAdding: .day, value: 1, to: day1)!
@@ -29,13 +30,32 @@ struct SunConditionCalculatorTests {
     let f1 = HourlyForecast(time: day1, cloudCover: 20, precipitationProbability: 0)
     f1.spot = spot
     spot.forecasts.append(f1)
-    let f2 = HourlyForecast(time: day2, cloudCover: 20, precipitationProbability: 0)
+    let f2 = HourlyForecast(time: day2, cloudCover: 80, precipitationProbability: 0)
     f2.spot = spot
     spot.forecasts.append(f2)
 
     let conditions = SunConditionCalculator.conditions(for: spot, on: day1)
-    #expect(conditions.count == 1)
-    #expect(conditions.first?.time == day1)
+    #expect(conditions.count == 24)
+    #expect(conditions.allSatisfy { Calendar.current.isDate($0.time, inSameDayAs: day1) })
+    #expect(conditions.first { $0.time == day1 }?.cloudCover == 20)
+    #expect(conditions.compactMap(\.cloudCover) == [20])
+  }
+
+  /// 予報は 7 日先までしか無いが、太陽位置は任意の日付で計算できる。
+  /// 予報の無い日で行がゼロになると、8 日目以降の詳細画面が空になる
+  @Test func conditionsBeyondForecastRangeStillHaveSunPositions() {
+    let spot = makeSpot()
+    let (cal, today) = jstDay(year: 2026, month: 6, day: 21, hour: 8)
+    let forecast = HourlyForecast(time: today, cloudCover: 20, precipitationProbability: 0)
+    forecast.spot = spot
+    spot.forecasts.append(forecast)
+
+    let farDay = cal.date(byAdding: .day, value: 30, to: today)!
+    let conditions = SunConditionCalculator.conditions(for: spot, on: farDay)
+
+    #expect(conditions.count == 24)
+    #expect(conditions.allSatisfy { $0.cloudCover == nil })
+    #expect(conditions.contains { $0.sunElevation > 0 })
   }
 
   @Test func nearestForecastWithinToleranceIsUsed() {

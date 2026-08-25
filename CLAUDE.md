@@ -200,6 +200,7 @@ Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
 ### Notes
 - `PBXFileSystemSynchronizedRootGroup` を使用しているため、`SunPosWeather/` 以下にファイルを追加するだけでターゲットに自動取り込みされる（`project.pbxproj` の手動編集不要）
 - SourceKit が「Cannot find type in scope」を出すことがあるが、これはサブディレクトリ間のクロス参照を SourceKit が単独解決できないだけであり、`xcodebuild` ではエラーにならない
+- **1 日を 24 時間固定で走査しないこと。** 夏時間のある地域では切り替え日が 23 / 25 時間になる。刻み数は `Calendar.minutesInDay(containing:)`（`Extensions.swift`）から出す。24 時間で回すと、春の切り替え日は翌日へ 1 時間はみ出し（＝翌朝の予報が雲量チャートの左端に描かれる）、秋は最後の 1 時間を取りこぼす。日の入り・雲量の推移・詳細画面の時間別行がすべてこの走査に乗っている。`InteractiveSimulatorView.selectedHour` が経過時間ではなく**壁時計の時刻**なのも同じ理由（チャートの横軸が壁時計なので、経過時間で持つと切り替え日にカーソルとグラフが 1 時間ずれる）
 - RealityKit の `Entity` は MainActor 分離。**テストにも `@MainActor` を付けること**。付け忘れるとアサーションではなくテストホストごとクラッシュし、`Failed to launch app ... server died` という原因の分かりにくい失敗になる
 - 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。保存対象は `SpotConditionCard` がタップ直後に作る未登録の仮 spot（`previewSpot`、`modelContext` 未登録）そのものなので、`InteractiveSimulatorView` で探索した進行方向や取得済みの予報もそのまま引き継がれる。名前は「地点N」、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する。**`previewSpot` は既存インスタンスがあれば必ず再利用する**こと（`previewSpot ?? ShootingSpot(...)`）。`.task(id: preview.id)` は `id` が変わらなくても、詳細画面へ push → pop して `SpotConditionCard` が再表示されるたびに再実行されるため、無条件に作り直すと `InteractiveSimulatorView` で設定した進行方向がそのたびに消える（実機で再現確認済み）
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある

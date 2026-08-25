@@ -105,11 +105,24 @@ enum SunConditionCalculator {
       conditionCode: forecast?.conditionCode)
   }
 
-  /// 指定した日（同じカレンダー日）の forecasts のみに絞った時系列の太陽・天気状況
+  /// 指定した日の 1 時間ごとの太陽・天気状況。
+  ///
+  /// 時間軸は forecasts ではなく**時刻から作る**。予報を並べる実装だと 8 日目以降
+  /// （＝予報が無い日）は行がゼロになり、任意の日付で計算できるはずの太陽位置まで
+  /// 消える。雲量は該当時刻の予報が無ければ nil（＝予報なし）で出る
   static func conditions(for spot: ShootingSpot, on day: Date) -> [SunCondition] {
     let cal = Calendar.current
-    let dayForecasts = spot.forecasts.filter { cal.isDate($0.time, inSameDayAs: day) }
-    return conditions(for: spot, forecasts: dayForecasts)
+    let start = cal.startOfDay(for: day)
+    // 24 回固定ではなくその日の実際の長さで回す（夏時間の切り替え日は 23 / 25 時間）
+    let end = start.addingTimeInterval(Double(cal.minutesInDay(containing: day)) * 60)
+    var times: [Date] = []
+    var t = start
+    while t < end {
+      times.append(t)
+      guard let next = cal.date(byAdding: .hour, value: 1, to: t) else { break }
+      t = next
+    }
+    return times.map { condition(for: spot, at: $0) }
   }
 
   /// 指定した日時ちょうどの太陽・天気状況。雲量/降水確率は forecasts から最も近い時刻（1時間以内）を
@@ -188,15 +201,6 @@ enum SunConditionCalculator {
     }
     guard let nearest, abs(nearest.time.timeIntervalSince(date)) < tolerance else { return nil }
     return ForecastValue(nearest)
-  }
-
-  static func conditions(for spot: ShootingSpot, forecasts: [HourlyForecast]) -> [SunCondition] {
-    forecasts.map { forecast in
-      condition(
-        latitude: spot.latitude, longitude: spot.longitude, date: forecast.time,
-        forecast: ForecastValue(forecast)
-      )
-    }.sorted { $0.time < $1.time }
   }
 
   /// 雲量に対応するアイコン。nil（予報範囲外）は疑問符を返す

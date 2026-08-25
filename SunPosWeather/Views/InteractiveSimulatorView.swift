@@ -75,6 +75,9 @@ struct InteractiveSimulatorView: View {
     CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
   }
 
+  /// `selectedHour` は**壁時計の時刻**（0 時からの経過時間ではない）。雲量チャートの
+  /// 横軸が壁時計なので、経過時間で持つと夏時間の切り替え日にカーソルとグラフが 1 時間ずれる。
+  /// 春の切り替えで飛ぶ時刻（2:00 など）は存在しないので、Calendar が次の有効な時刻へ寄せる
   private var currentDate: Date {
     let h = Int(selectedHour)
     let m = Int((selectedHour - Double(h)) * 60)
@@ -432,7 +435,10 @@ struct InteractiveSimulatorView: View {
   private func recomputeDay() {
     let start = dayStart
     let cal = Calendar.current
-    dailyConditions = (0..<96).compactMap { index in
+    // 96 点固定にすると、夏時間の切り替え日に翌日へはみ出した予報が
+    // チャートの左端（＝今日の 0 時台）に描かれる。その日の実際の長さで刻む
+    let steps = cal.minutesInDay(containing: start) / 15
+    dailyConditions = (0..<steps).compactMap { index in
       guard let time = cal.date(byAdding: .minute, value: index * 15, to: start) else { return nil }
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: time,
