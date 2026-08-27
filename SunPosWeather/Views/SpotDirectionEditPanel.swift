@@ -49,24 +49,6 @@ struct SpotDirectionEditPanel: View {
             .foregroundStyle(.secondary)
         }
         Spacer()
-        NavigationLink {
-          SpotDetailView(spot: spot)
-        } label: {
-          Label("詳細", systemImage: "list.bullet.clipboard")
-            .font(.subheadline)
-        }
-        .padding(.trailing, 4)
-
-        NavigationLink {
-          InteractiveSimulatorView(spot: spot)
-        } label: {
-          Label("シミュレーター", systemImage: "sun.and.horizon")
-            .font(.subheadline)
-            .labelStyle(.iconOnly)
-            .padding(8)
-            .background(.thinMaterial, in: Circle())
-        }
-
         Button(role: .destructive) {
           showDeleteConfirm = true
         } label: {

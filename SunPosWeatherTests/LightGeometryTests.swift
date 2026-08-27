@@ -115,6 +115,28 @@ struct LightGeometryTests {
     #expect(ratio == 6)
   }
 
+  /// 45° では影は被写体の高さと同じ長さになる。実寸表示はこの倍率に実高を掛けるだけ
+  @Test func shadowLengthInMetersUsesSubjectHeight() {
+    let shadow = LightGeometry.shadowLength(sunElevation: 45, subjectHeightMeters: 4.1)
+    #expect(shadow != nil)
+    #expect(abs(shadow!.meters - 4.1) < 0.001)
+    #expect(!shadow!.isCapped)
+  }
+
+  /// 頭打ちになったことを呼び出し側が知れないと、「24m」と言い切ってしまう
+  @Test func shadowLengthReportsWhenCapped() {
+    let shadow = LightGeometry.shadowLength(sunElevation: 0.1, subjectHeightMeters: 4.1)
+    #expect(shadow?.isCapped == true)
+    #expect(abs((shadow?.meters ?? 0) - 24.6) < 0.001)
+  }
+
+  /// 高さの代表値を置けないジャンル（風景）は実寸を出さない。
+  /// 適当な高さを仮定すると、地点ごとに違うはずの長さを断定することになる
+  @Test func shadowLengthIsUnavailableWithoutSubjectHeight() {
+    #expect(LightGeometry.shadowLength(sunElevation: 45, subjectHeightMeters: nil) == nil)
+    #expect(LightGeometry.shadowLength(sunElevation: -5, subjectHeightMeters: 4.1) == nil)
+  }
+
   @Test func noShadowBelowHorizon() {
     #expect(LightGeometry.shadowLengthRatio(sunElevation: 0) == nil)
     #expect(LightGeometry.shadowLengthRatio(sunElevation: -5) == nil)

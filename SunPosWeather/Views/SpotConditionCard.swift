@@ -9,7 +9,6 @@ struct SpotConditionCard: View {
   let preview: MapPreview
   @Binding var day: Date
   @Binding var hour: Double
-  let onEdit: (ShootingSpot) -> Void
   /// 未登録座標のプレビューをそのまま地点として登録する。previewSpot をそのまま渡すため、
   /// シミュレーターで探索した進行方向（`subjectAzimuth`）や取得済みの予報もそのまま引き継がれる
   let onSave: (ShootingSpot) -> Void
@@ -209,18 +208,10 @@ struct SpotConditionCard: View {
       switch preview {
       case .spot(let spot):
         Button {
-          onEdit(spot)
-        } label: {
-          Image(systemName: "pencil.circle.fill")
-            .font(.title3)
-            .foregroundStyle(.secondary)
-        }
-
-        Button {
           showDeleteConfirm = true
         } label: {
           Image(systemName: "trash.circle.fill")
-            .font(.title3)
+            .font(.title2)
             .foregroundStyle(.red)
         }
         .confirmationDialog(
@@ -246,7 +237,7 @@ struct SpotConditionCard: View {
 
       Button(action: onClose) {
         Image(systemName: "xmark.circle.fill")
-          .font(.title3)
+          .font(.title2)
           .foregroundStyle(.secondary)
       }
     }

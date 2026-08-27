@@ -74,7 +74,96 @@ struct ForecastValue {
   }
 }
 
+/// 同じ入射区分（順光・サイド光・逆光）が続く時間帯
+struct IncidenceWindow: Identifiable {
+  let interval: DateInterval
+  let group: LightGeometry.IncidenceGroup
+  var id: Date { interval.start }
+}
+
+/// ある月（代表日は 15 日）の 1 日ぶんの入射区分の時間帯
+struct MonthlyIncidence: Identifiable {
+  let month: Int
+  let windows: [IncidenceWindow]
+  var id: Int { month }
+}
+
 enum SunConditionCalculator {
+  /// 1 年ぶんの光の巡りを、月ごと（各月 15 日）の入射区分の時間帯へ畳む。
+  ///
+  /// **日をまたぐ比較に意味が出るのは月・季節の単位。** 1 週間では太陽の方位は 0.7〜4.4° しか
+  /// 動かず（東京で実測）、45° 刻みの入射区分はまず変わらない。だから 7 日 × 時刻のグリッドは
+  /// 撤回してある。月単位なら太陽の通り道そのものが動くので、「順光になる時間帯がいつからいつへ
+  /// ずれていくか」＝どの季節に行くべきかが読める。
+  ///
+  /// **雲量は載せない。** 予報は取得時点から 7 日先までしか無く、年間の枠には入らない。
+  /// 光の向きは天気と無関係に決まるので、この画面は光の向きだけを扱う。
+  ///
+  /// - Parameter cameraAzimuth: **nil（未設定）では空を返す**（`incidenceWindows` と同じ理由）
+  static func monthlyIncidenceWindows(
+    latitude: Double, longitude: Double, cameraAzimuth: Double?, year: Int,
+    calendar: Calendar = .current, stepMinutes: Int = 15
+  ) -> [MonthlyIncidence] {
+    guard cameraAzimuth != nil else { return [] }
+    return (1...12).compactMap { month in
+      let components = DateComponents(year: year, month: month, day: 15, hour: 0, minute: 0)
+      guard let dayStart = calendar.date(from: components) else { return nil }
+      // 終端（翌 0 時）まで含めるのは、最後の時間帯を 24 時で閉じるため
+      let conditions = stride(from: 0, through: 24 * 60, by: stepMinutes).map { minute in
+        condition(
+          latitude: latitude, longitude: longitude,
+          date: dayStart.addingTimeInterval(Double(minute) * 60), cloudCover: nil)
+      }
+      return MonthlyIncidence(
+        month: month,
+        windows: incidenceWindows(in: conditions, cameraAzimuth: cameraAzimuth))
+    }
+  }
+
+  /// 1 日分の条件列を、光の入射区分が続く時間帯へ畳む。
+  ///
+  /// **「いつ順光か」を時刻を送って探させないためのもの。** スライダーを手で動かして
+  /// 光の向きが変わる瞬間を見つけるのは、1 日 96 コマを 1 コマずつ確かめるのと同じことで、
+  /// 雲量の推移と重ねて読む（＝このアプリの目的）以前の手間になっていた。
+  ///
+  /// 太陽位置を計算し直さず、画面がすでに持っている条件列をそのまま畳む。日付を変えたときに
+  /// 96 点の太陽位置を計算するのは `InteractiveSimulatorView` 側で済んでいるので、
+  /// ここを走らせ直しても掛かるのは方位の引き算だけ（3D を回すたびに区分が変わるため、
+  /// 保持ではなく都度の計算にしてある）。
+  ///
+  /// - Parameter cameraAzimuth: **nil（未設定）では空を返す。** 既定の 0° で代用すると、
+  ///   決めてもいない向きを根拠に「順光の時間帯」を並べることになる
+  /// - Returns: 時間帯は隣どうしが接する。区分が切り替わる瞬間はサンプル間隔ぶん
+  ///   （呼び出し側が 15 分刻みなら ±15 分）曖昧なので、境目に隙間を作らず次の区分へ渡す。
+  ///   太陽が地平線下の間は区分そのものが無いので、時間帯も作らない
+  static func incidenceWindows(in conditions: [SunCondition], cameraAzimuth: Double?)
+    -> [IncidenceWindow]
+  {
+    guard let cameraAzimuth else { return [] }
+    let sorted = conditions.sorted { $0.time < $1.time }
+    var windows: [IncidenceWindow] = []
+    var runStart: Date?
+    var runGroup: LightGeometry.IncidenceGroup?
+
+    func close(at end: Date) {
+      guard let start = runStart, let group = runGroup, end > start else { return }
+      windows.append(IncidenceWindow(interval: DateInterval(start: start, end: end), group: group))
+    }
+
+    for condition in sorted {
+      let group = LightGeometry.illumination(
+        cameraAzimuth: cameraAzimuth, sunAzimuth: condition.sunAzimuth,
+        sunElevation: condition.sunElevation
+      ).incidence?.group
+      guard group != runGroup else { continue }
+      close(at: condition.time)
+      runStart = group == nil ? nil : condition.time
+      runGroup = group
+    }
+    if let last = sorted.last { close(at: last.time) }
+    return windows
+  }
+
   static func condition(
     latitude: Double, longitude: Double, date: Date,
     cloudCover: Int?, precipitationProbability: Int? = nil,

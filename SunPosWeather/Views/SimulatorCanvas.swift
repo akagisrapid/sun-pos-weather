@@ -34,11 +34,15 @@ struct SimulatorCanvas: View {
   /// その時刻の雲量。nil は「予報なし」（＝快晴ではない）。デフォルト値を持たせていないのは、
   /// 新しい呼び出し側が渡し忘れたまま快晴の絵を描いてしまうのを防ぐため
   let cloudCover: Int?
+  /// カメラの水平画角。既定の 40° はおよそ 50mm 相当で、レンズを選ばない呼び出し側
+  /// （一覧行・地図カード）の見え方を変えないための値。焦点距離を持つ画面だけが渡す
+  var fovDegrees: Double = 40
   var style: Style = .full
 
   init(
     genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double?,
-    sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, style: Style = .full
+    sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, fovDegrees: Double = 40,
+    style: Style = .full
   ) {
     self.genre = genre
     self.subjectAzimuth = subjectAzimuth
@@ -46,6 +50,7 @@ struct SimulatorCanvas: View {
     self.sunAzimuth = sunAzimuth
     self.sunElevation = sunElevation
     self.cloudCover = cloudCover
+    self.fovDegrees = fovDegrees
     self.style = style
   }
 
@@ -390,9 +395,9 @@ struct SimulatorCanvas: View {
     let distance = radius * cameraDistanceRatio
     let camPt = point(from: center, azimuth: camAzimuth, distance: distance)
 
-    // 画角（左右 20°）。被写体を覆い隠して明暗の塗り分けを濁さないよう、
-    // 扇は被写体をわずかに包む長さで止める
-    let halfAngle: Double = 20
+    // 画角はレンズの焦点距離から決まる（望遠ほど細い扇）。被写体を覆い隠して
+    // 明暗の塗り分けを濁さないよう、扇は被写体をわずかに包む長さで止める
+    let halfAngle = fovDegrees / 2
     let reach = distance + subjectRadius(radius) * 0.9
     let left = point(from: camPt, azimuth: cameraAzimuth - halfAngle, distance: reach)
     let right = point(from: camPt, azimuth: cameraAzimuth + halfAngle, distance: reach)
