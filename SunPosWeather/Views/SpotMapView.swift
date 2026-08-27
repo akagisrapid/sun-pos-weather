@@ -32,9 +32,6 @@ struct SpotMapView: View {
   @State private var preview: MapPreview?
   @State private var previewDay = Date()
   @State private var previewHour: Double = Self.currentHour()
-  @State private var editingSpot: ShootingSpot?
-  @State private var editSubjectAzimuth: Double = 0
-  @State private var editCameraAzimuth: Double?
 
   private var previewDateTime: Date {
     let cal = Calendar.current
@@ -58,9 +55,8 @@ struct SpotMapView: View {
                 if case .spot(let s) = preview { return s.id == spot.id }
                 return false
               }()
-              let isEditing = editingSpot?.id == spot.id
               let genre = spot.genre
-              let subjectAz = isEditing ? editSubjectAzimuth : spot.subjectAzimuth
+              let subjectAz = spot.subjectAzimuth
               let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
 
               if genre.subjectAxisLabel != nil {
@@ -84,7 +80,6 @@ struct SpotMapView: View {
 
               Annotation(spot.name, coordinate: coord) {
                 Button {
-                  guard editingSpot == nil else { return }
                   selectSpot(spot)
                 } label: {
                   SpotPin(isSelected: isHighlighted, icon: genre.icon)
@@ -133,7 +128,6 @@ struct SpotMapView: View {
             MapScaleView()
           }
           .onTapGesture { point in
-            guard editingSpot == nil else { return }
             if preview != nil {
               preview = nil
               return
@@ -150,11 +144,6 @@ struct SpotMapView: View {
             preview: preview,
             day: $previewDay,
             hour: $previewHour,
-            onEdit: { spot in
-              editSubjectAzimuth = spot.subjectAzimuth
-              editCameraAzimuth = spot.cameraAzimuth
-              editingSpot = spot
-            },
             onSave: { spot in quickSave(spot) },
             onDelete: { spot in deleteSpot(spot) },
             onClose: { self.preview = nil }
@@ -178,29 +167,6 @@ struct SpotMapView: View {
           }
           .disabled(spots.isEmpty)
         }
-      }
-      .sheet(
-        item: $editingSpot,
-        onDismiss: {
-          // 編集パネルで削除された場合、プレビュー中の地点が消えているのでカードを閉じる
-          if case .spot(let previewSpot) = preview,
-            !spots.contains(where: { $0.id == previewSpot.id })
-          {
-            preview = nil
-          }
-        }
-      ) { spot in
-        NavigationStack {
-          SpotDirectionEditPanel(
-            spot: spot,
-            subjectAzimuth: $editSubjectAzimuth,
-            cameraAzimuth: $editCameraAzimuth
-          )
-        }
-        .presentationDetents([.height(340), .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
-        .presentationDragIndicator(.visible)
-        .presentationBackground(.regularMaterial)
       }
     }
   }

@@ -9,6 +9,19 @@ import SwiftUI
 /// **文言そのものは `LightGeometry` に集約されている。ここで別の言い回しを作らないこと。**
 /// 行と詳細画面で呼び方が違うと、同じ状態を指しているのかどうかが読み手に分からなくなる。
 
+extension LightGeometry.IncidenceGroup {
+  /// 時間帯の帯を塗り分ける色。**どれかを「良い色」にしないこと**（順光を暖色で
+  /// 目立たせると、逆光を待っている人には avoid すべき時間帯に見える）。
+  /// 帯と、その時間帯を読み上げる文字は必ず同じ色を使う — 凡例を置かずに対応が付く
+  var color: Color {
+    switch self {
+    case .front: return .orange
+    case .side: return .teal
+    case .back: return .purple
+    }
+  }
+}
+
 /// 入射区分（順光・サイド光・逆光の8区分）を 1 行で示す。
 /// 太陽が地平線下のときは「直射光なし」になる
 struct IncidenceLabel: View {

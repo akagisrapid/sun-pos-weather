@@ -26,6 +26,9 @@ struct Train3DScene: View {
   /// nil は予報なし。快晴と同じ光量で描かれるが、それを「快晴の予報がある」と
   /// 読ませないための手がかりは、併置される俯瞰図とインフォバーが担う
   let cloudCover: Int?
+  /// レンズの水平画角（度）。焦点距離を選ぶと変わり、**その時刻・その天気で
+  /// ファインダーにどう入るか**がここに出る。俯瞰図の画角の扇と同じ値を受け取ること
+  let fovDegrees: Double
 
   /// カメラが被写体を見ている方位（真北0°・時計回り）。**これが地点のカメラ向きの定義**。
   /// 横ドラッグで変わり、俯瞰図のカメラ位置と光の入射判定に同じ値が渡る
@@ -74,8 +77,11 @@ struct Train3DScene: View {
 
       let camera = PerspectiveCamera()
       camera.name = Self.cameraName
-      // 50° はおおよそ 43mm 相当。焦点距離を選べるようにするならここを可変にする
-      camera.camera.fieldOfViewInDegrees = 50
+      // 焦点距離は横位置の画角として渡ってくる（35mm 判の横幅 36mm 基準）ので、
+      // 画角の向きを横に固定する。既定の縦基準のままだと、同じ「50mm」でも
+      // 俯瞰図の扇より 3D の方が狭く写る
+      camera.camera.fieldOfViewOrientation = .horizontal
+      camera.camera.fieldOfViewInDegrees = Float(fovDegrees)
       content.add(camera)
     } update: { content in
       // 被写体の有無でライトの更新まで止めないこと。風景には回転対象が無いため、
@@ -104,6 +110,9 @@ struct Train3DScene: View {
       if let camera = content.entities.first(where: { $0.name == Self.cameraName }) {
         let target = SIMD3<Float>(0, targetHeight, 0)
         camera.look(at: target, from: cameraPosition, upVector: [0, 1, 0], relativeTo: nil)
+        if let perspective = camera as? PerspectiveCamera {
+          perspective.camera.fieldOfViewInDegrees = Float(fovDegrees)
+        }
       }
     }
     .gesture(orbitGesture.simultaneously(with: zoomGesture))
@@ -122,8 +131,23 @@ struct Train3DScene: View {
     let direction = SunLightTransform.worldDirection(
       azimuth: viewAzimuth + 180,
       elevation: max(5, min(85, viewPitch)))
-    return direction * Float(orbitRadius)
+    return direction * Float(orbitRadius * lensDistanceScale)
   }
+
+  /// レンズを替えたときに距離も一緒に動かす倍率。
+  ///
+  /// **望遠に替えたら後ろへ下がる**（＝同じ大きさで撮る）という、実際の撮影と同じ扱いにする。
+  /// 画角だけを狭めると 200mm では車体の一部が画面いっぱいになるだけで、光がどの面に
+  /// 当たっているのかも影の伸び方も読めなくなる。被写体の入り方を保つことで、レンズの違いは
+  /// 「背景がどれだけ写り込むか（圧縮効果）」として出る。ピンチで決める `orbitRadius` は
+  /// 「どれだけ寄って見るか」の指定として、レンズとは独立に残る
+  private var lensDistanceScale: Double {
+    tan(Self.referenceHalfFov * .pi / 180) / tan(max(1, fovDegrees) / 2 * .pi / 180)
+  }
+
+  /// 距離の基準にするレンズの半画角（40° ≒ 50mm 相当）。`orbitRadius` の既定値はこの画角で
+  /// 決めてあるので、標準レンズのときは倍率 1 になる
+  private static let referenceHalfFov: Double = 20
 
   // MARK: - 操作
 

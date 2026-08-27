@@ -212,6 +212,84 @@ struct SunConditionCalculatorTests {
     #expect(!makeCondition(elevation: 0.5).isBelowHorizon)
   }
 
+  // MARK: - 入射区分の時間帯
+
+  /// 実際の 1 日（15 分刻み 96 点）を畳んだときの形。
+  /// 東を向いたカメラなら、朝は太陽が正面（逆光）、夕方は背後（順光）になる
+  @Test func incidenceWindowsFoldADayIntoContiguousBands() {
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21)
+    let conditions = (0..<96).map { index -> SunCondition in
+      let time = cal.date(byAdding: .minute, value: index * 15, to: day)!
+      return SunConditionCalculator.condition(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: time, cloudCover: nil)
+    }
+
+    let windows = SunConditionCalculator.incidenceWindows(in: conditions, cameraAzimuth: 90)
+    #expect(windows.count >= 3)
+
+    // 隣り合う時間帯に隙間を作らない（帯として並べるので、境目が抜けると読めなくなる）
+    for (previous, next) in zip(windows, windows.dropFirst()) {
+      #expect(previous.interval.end == next.interval.start)
+    }
+    // 同じ区分が連続して 2 つに割れていない
+    #expect(zip(windows, windows.dropFirst()).allSatisfy { $0.group != $1.group })
+
+    let morning = windows.first {
+      $0.interval.contains(cal.date(byAdding: .hour, value: 7, to: day)!)
+    }
+    let evening = windows.first {
+      $0.interval.contains(cal.date(byAdding: .hour, value: 17, to: day)!)
+    }
+    #expect(morning?.group == .back)
+    #expect(evening?.group == .front)
+
+    // 深夜は直射光が無いので、どの時間帯にも含まれない
+    let midnight = cal.date(byAdding: .hour, value: 1, to: day)!
+    #expect(!windows.contains { $0.interval.contains(midnight) })
+  }
+
+  /// カメラ向き未設定の地点で「順光の時間帯」を並べると、決めてもいない
+  /// 0°（真北）を根拠に時刻を言うことになる
+  @Test func incidenceWindowsAreEmptyWhenCameraAzimuthIsUnset() {
+    let (cal, day) = jstDay(year: 2026, month: 6, day: 21)
+    let conditions = (0..<96).map { index -> SunCondition in
+      let time = cal.date(byAdding: .minute, value: index * 15, to: day)!
+      return SunConditionCalculator.condition(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: time, cloudCover: nil)
+    }
+    #expect(SunConditionCalculator.incidenceWindows(in: conditions, cameraAzimuth: nil).isEmpty)
+  }
+
+  /// 7 日 × 時刻のグリッドを撤回した理由（週内では太陽方位が動かない）の裏返しで、
+  /// **月なら動く**ことを検算する。東京で真北を向いたカメラは、夏は日の出・日の入りの
+  /// 太陽が北寄り（方位 60°/300° 付近）に来るので逆光の時間帯を持つが、冬の太陽は
+  /// 方位 118°〜242° の範囲しか通らないので逆光にならない
+  @Test func monthlyIncidenceWindowsMoveAcrossTheYear() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    let rows = SunConditionCalculator.monthlyIncidenceWindows(
+      latitude: tokyoLatitude, longitude: tokyoLongitude, cameraAzimuth: 0, year: 2026,
+      calendar: cal)
+
+    #expect(rows.count == 12)
+    #expect(rows.map(\.month) == Array(1...12))
+
+    let june = rows.first { $0.month == 6 }!
+    let december = rows.first { $0.month == 12 }!
+    #expect(june.windows.contains { $0.group == .back })
+    #expect(!december.windows.contains { $0.group == .back })
+    // どの月も太陽は出るので、時間帯そのものは 12 か月とも存在する
+    #expect(rows.allSatisfy { !$0.windows.isEmpty })
+  }
+
+  /// カメラ向きが未設定なら、年間の枠でも「順光の時期」を語らない
+  @Test func monthlyIncidenceWindowsAreEmptyWhenCameraAzimuthIsUnset() {
+    #expect(
+      SunConditionCalculator.monthlyIncidenceWindows(
+        latitude: tokyoLatitude, longitude: tokyoLongitude, cameraAzimuth: nil, year: 2026
+      ).isEmpty)
+  }
+
   private func phaseLabel(forElevation elevation: Double) -> String {
     makeCondition(elevation: elevation).elevationPhaseLabel
   }

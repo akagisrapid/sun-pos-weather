@@ -35,6 +35,16 @@ enum LightGeometry {
       }
     }
 
+    /// 8 区分を 3 つに束ねた粗い区分。時間帯として帯に塗り分けるときに使う。
+    /// 45° 刻みの 8 色が横に並んでも読めないので、「どちら側から」だけを残す
+    var group: IncidenceGroup {
+      switch self {
+      case .front, .frontLeft, .frontRight: return .front
+      case .sideLeft, .sideRight: return .side
+      case .backLeft, .backRight, .back: return .back
+      }
+    }
+
     /// 被写体のカメラ向きの面がどれだけ照らされるかを短く言い添える補足。
     /// 「良い/悪い」ではなく、面の明暗という事実だけを述べる
     var faceDescription: String {
@@ -44,6 +54,24 @@ enum LightGeometry {
       case .sideLeft, .sideRight: return "正面の半分が影になる"
       case .backLeft, .backRight: return "正面のほとんどが影になる"
       case .back: return "正面が影、輪郭が光る"
+      }
+    }
+  }
+
+  /// 入射区分を「どちら側から」だけに束ねた 3 区分。
+  ///
+  /// これも良し悪しではない。**順光を待つ人と逆光を待つ人が同じアプリを使う**ので、
+  /// 帯の色分けでどれかを強調したり、順光だけを抜き出して並べたりしないこと
+  enum IncidenceGroup: String {
+    case front
+    case side
+    case back
+
+    var label: String {
+      switch self {
+      case .front: return "順光"
+      case .side: return "サイド光"
+      case .back: return "逆光"
       }
     }
   }
@@ -215,6 +243,25 @@ enum LightGeometry {
     guard sunElevation > 0 else { return nil }
     let ratio = 1 / tan(sunElevation * .pi / 180)
     return min(maxRatio, max(0, ratio))
+  }
+
+  /// 影が実際に何メートル伸びるか。`shadowLengthRatio` に被写体の実高を掛けるだけ。
+  ///
+  /// 図の中の影は無次元（被写体マーカーの何倍か）でしか読めないので、「17 時の影は
+  /// 列車の 11m 先まで伸びる」を言えるようにするためのもの。高さは
+  /// `SpotGenre.subjectHeightMeters` が持ち、**3D の見た目の高さとは別物**。
+  ///
+  /// - Parameter subjectHeightMeters: nil（風景など代表値を置けないジャンル）では nil を返す。
+  ///   適当な高さを仮定すると、地点ごとに違うはずの長さを断定してしまう
+  /// - Returns: `isCapped` は上限で頭打ちになったことを示す。太陽が低いほど影は際限なく
+  ///   伸びるので、頭打ちの値をそのまま「24m」と言い切らず「24m 以上」と断るために返す
+  static func shadowLength(
+    sunElevation: Double, subjectHeightMeters: Double?, maxRatio: Double = 6
+  ) -> (meters: Double, isCapped: Bool)? {
+    guard let height = subjectHeightMeters,
+      let ratio = shadowLengthRatio(sunElevation: sunElevation, maxRatio: .infinity)
+    else { return nil }
+    return (min(ratio, maxRatio) * height, ratio > maxRatio)
   }
 
   /// 雲量から、直射光がどれだけ残るかの割合（0.08...1）。

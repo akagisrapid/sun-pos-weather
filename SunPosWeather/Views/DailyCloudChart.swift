@@ -6,6 +6,10 @@ struct DailyCloudChart: View {
   @Binding var selectedHour: Double
   let sunTimes: SunTimes
   let goldenHourWindows: [DateInterval]
+  /// 光の入射区分が続く時間帯。チャートの下端に帯として敷く。
+  /// **雲量の推移と同じ時間軸に重ねること自体が目的**で、「順光で雲が少ないのはいつか」を
+  /// 二つのグラフを見比べずに読めるようにする。カメラ向き未設定なら空（帯を出さない）
+  let incidenceWindows: [IncidenceWindow]
   /// チャートを直接つまんで時刻を変えたときに呼ばれる。自動再生を止めるために使う
   /// （再生中にドラッグすると、送られる値とドラッグした値が奪い合いになる）
   var onScrub: (() -> Void)?
@@ -18,6 +22,18 @@ struct DailyCloudChart: View {
           xEnd: .value("終了", hourValue(window.end))
         )
         .foregroundStyle(.orange.opacity(0.12))
+      }
+
+      // 入射区分の帯は下端に低く敷く。雲量のカーブと同じ絵の中にありながら、
+      // カーブそのものを隠さない高さ（y スケール 0...100 に対して 7）
+      ForEach(incidenceWindows) { window in
+        RectangleMark(
+          xStart: .value("開始", hourValue(window.interval.start)),
+          xEnd: .value("終了", hourValue(window.interval.end)),
+          yStart: .value("下", 0),
+          yEnd: .value("上", 7)
+        )
+        .foregroundStyle(window.group.color.opacity(0.55))
       }
 
       // 予報のない時刻（cloudCover == nil）は描画しない。0% として線を引くと快晴と誤読される

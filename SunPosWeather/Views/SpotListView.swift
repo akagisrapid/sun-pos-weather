@@ -44,7 +44,7 @@ struct SpotListView: View {
 
         Section {
           ForEach(rows, id: \.spot.id) { row in
-            NavigationLink(destination: SpotDetailView(spot: row.spot)) {
+            NavigationLink(destination: InteractiveSimulatorView(spot: row.spot)) {
               SpotRow(spot: row.spot, condition: row.condition)
             }
           }

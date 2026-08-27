@@ -24,12 +24,25 @@ struct InteractiveSimulatorView: View {
   @State private var selectedHour: Double
   @State private var mapPosition: MapCameraPosition
   @State private var isPlaying = false
+  @State private var showEditPanel = false
+  @State private var editSubjectAzimuth: Double = 0
+  @State private var editCameraAzimuth: Double?
+  @State private var isFetchingWeather = false
 
   /// 3D で見ている方向。**これがそのままカメラ向きの定義**で、俯瞰図のカメラ位置と
   /// 順光・逆光の判定にも同じ値が渡る。3D を回すと図と文言が一斉に追従する。
   /// 地点への保存は明示ボタンに分けてある（覗き回しただけで登録値が変わると困るため）
   @State private var viewAzimuth: Double
   @State private var viewPitch: Double = 24
+  /// レンズの焦点距離（35mm 判換算）。3D の画角と俯瞰図の扇に同じ値が効くので、
+  /// 「200mm ならこの柱は画角の外」といった判断がその場でできる。
+  /// **地点には保存しない** — レンズは現地で持ち替えるもので、地点の属性ではない
+  @State private var focalLength: Double = 50
+  /// カメラ向き未設定の地点は `viewAzimuth` が便宜上 0°（真北）から始まる。回す前にその値を
+  /// 「順光・逆光」の根拠にすると、地点一覧の「カメラ向き未設定」表示と食い違う
+  /// （同じ地点・同じ時刻なのに片方は「わからない」、もう片方は「順光」と言うことになる）。
+  /// 実際に回して向きを探し始めた時点でだけ、その向きを根拠にした表示に切り替える
+  @State private var hasRotatedView = false
 
   /// 被写体の進行方向。1日の光の推移を見ながらこの画面で決められるようにしてある
   /// （順光になる時刻・向きを見比べるには、時刻を動かしながら向きも動かせる必要がある）
@@ -48,6 +61,10 @@ struct InteractiveSimulatorView: View {
   /// 自動再生の 1 ステップ。0.25 時間 × 96 ステップで 1 日をおよそ 9 秒で回る
   private let playbackStep: Double = 0.25
   private let playbackInterval: Duration = .milliseconds(90)
+
+  /// 選べる焦点距離（35mm 判換算）。広角・標準・中望遠・望遠を 1 本ずつという粒度で、
+  /// 刻みを細かくしても画角の扇の違いが読み取れないので増やさない
+  private static let focalLengths: [Double] = [24, 35, 50, 85, 200]
 
   init(spot: ShootingSpot) {
     self.spot = spot
@@ -117,12 +134,67 @@ struct InteractiveSimulatorView: View {
   }
 
   /// 光の入射区分は 3D で見ている向きを基準に取る。3D を回すと順光・逆光の文言も追従し、
-  /// 「いまこの向きから撮ったらどうなるか」がそのまま読める
+  /// 「いまこの向きから撮ったらどうなるか」がそのまま読める。ただしカメラ向きが未設定で
+  /// まだ一度も回していない間は、始点の 0° を根拠に語らせない（`hasRotatedView` 参照）
+  private var displayedCameraAzimuth: Double? {
+    guard spot.cameraAzimuth != nil || hasRotatedView else { return nil }
+    return viewAzimuth
+  }
+
   private var illumination: LightGeometry.Illumination {
     LightGeometry.illumination(
-      cameraAzimuth: viewAzimuth,
+      cameraAzimuth: displayedCameraAzimuth,
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation)
+  }
+
+  /// 焦点距離から求める水平画角。35mm 判の横幅 36mm を基準にする。
+  /// 3D のカメラと俯瞰図の扇が同じ値を使うことで、「3D で見えている範囲」と
+  /// 「真上から見た画角」が同じレンズの話になる
+  private var fovDegrees: Double {
+    2 * atan(18 / focalLength) * 180 / .pi
+  }
+
+  /// 光の入射区分が続く時間帯。3D を回すとカメラ向きが変わり区分も変わるので、
+  /// 日別の再計算（`recomputeDay`）には載せず都度求める（太陽位置の計算は伴わない）
+  private var incidenceWindows: [IncidenceWindow] {
+    SunConditionCalculator.incidenceWindows(
+      in: dailyConditions, cameraAzimuth: displayedCameraAzimuth)
+  }
+
+  /// いま選んでいる時刻を含む時間帯。**「この光がいつまで続くか」がスライダーを
+  /// 動かさずに読める**ようにするためのもので、順光だけを抜き出して並べたりはしない
+  /// （逆光を待つ人にとっては逆光の時間帯が同じだけ重要）
+  private var currentIncidenceWindow: IncidenceWindow? {
+    incidenceWindows.first { $0.interval.contains(currentDate) }
+  }
+
+  /// 影が実際に何メートル伸びるか。高さの代表値を置けないジャンル（風景）と、
+  /// 影そのものが出ない曇天では出さない（俯瞰図が影を描くかどうかと同じ区分で判断する）
+  private var shadowLengthText: String? {
+    guard LightGeometry.shadowSharpness(cloudCover: condition.cloudCover) != .absent,
+      let shadow = LightGeometry.shadowLength(
+        sunElevation: condition.sunElevation,
+        subjectHeightMeters: spot.genre.subjectHeightMeters)
+    else { return nil }
+    let value =
+      shadow.meters < 10
+      ? String(format: "%.1f", shadow.meters) : String(format: "%.0f", shadow.meters)
+    return shadow.isCapped ? "\(value) m 以上" : "\(value) m"
+  }
+
+  /// 影の先端の座標。地図上に実寸で引くためのもの。
+  /// 既定のズーム（600m 四方）では 20m 前後の影はピンに隠れる大きさにしかならないが、
+  /// 立ち位置を確かめるところまで寄れば実寸で読める
+  private var shadowEndCoord: CLLocationCoordinate2D? {
+    guard LightGeometry.shadowSharpness(cloudCover: condition.cloudCover) != .absent,
+      let shadow = LightGeometry.shadowLength(
+        sunElevation: condition.sunElevation,
+        subjectHeightMeters: spot.genre.subjectHeightMeters)
+    else { return nil }
+    return spotCoord.offset(
+      bearing: LightGeometry.shadowAzimuth(sunAzimuth: condition.sunAzimuth),
+      meters: shadow.meters)
   }
 
   /// 3D で回した向きが、地点に登録されたカメラ向きと違うか。
@@ -157,6 +229,7 @@ struct InteractiveSimulatorView: View {
           subjectDirectionSection
           mapSection
           canvasSection
+          yearlyLightLink
         }
         .padding(.bottom, 10)
       }
@@ -178,9 +251,49 @@ struct InteractiveSimulatorView: View {
             .foregroundStyle(.orange)
           }
         }
+        // 保存前のプレビュー地点には出さない。「削除」を持つこのパネルを開けてしまうと、
+        // 未登録（spot.modelContext == nil）を「削除された」と区別できず、閉じただけで
+        // この画面ごと dismiss してしまう（下の sheet の onDismiss 参照）
+        if canPersistToSpot {
+          ToolbarItem(placement: .navigationBarTrailing) {
+            Button {
+              editSubjectAzimuth = spot.subjectAzimuth
+              editCameraAzimuth = spot.cameraAzimuth
+              showEditPanel = true
+            } label: {
+              Label("編集", systemImage: "pencil")
+            }
+          }
+        }
       }
       .task(id: dayKey) { recomputeDay() }
       .task(id: isPlaying) { await runPlayback() }
+      .sheet(
+        isPresented: $showEditPanel,
+        onDismiss: {
+          // 編集パネルで地点が削除された場合、この画面も存在しない地点を指しているので閉じる
+          guard spot.modelContext != nil else {
+            dismiss()
+            return
+          }
+          // 編集パネルはこの画面の subjectAzimuth / viewAzimuth とは別に自分の値を持つので、
+          // 保存された内容をこの画面の探索状態へ反映する（反映しないと保存直後の画面が古いまま）
+          subjectAzimuth = spot.subjectAzimuth
+          if let saved = spot.cameraAzimuth { viewAzimuth = saved }
+        }
+      ) {
+        NavigationStack {
+          SpotDirectionEditPanel(
+            spot: spot,
+            subjectAzimuth: $editSubjectAzimuth,
+            cameraAzimuth: $editCameraAzimuth
+          )
+        }
+        .presentationDetents([.height(340), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
+        .presentationDragIndicator(.visible)
+        .presentationBackground(.regularMaterial)
+      }
     }
   }
 
@@ -195,6 +308,7 @@ struct InteractiveSimulatorView: View {
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation,
       cloudCover: condition.cloudCover,
+      fovDegrees: fovDegrees,
       viewAzimuth: $viewAzimuth,
       viewPitch: $viewPitch
     )
@@ -205,13 +319,35 @@ struct InteractiveSimulatorView: View {
     )
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     .overlay(alignment: .topLeading) { headingBadge }
+    .overlay(alignment: .bottomLeading) { focalLengthPicker }
     .overlay(alignment: .bottomTrailing) { saveCameraButton }
     .padding(.horizontal)
+    .onChange(of: viewAzimuth) { hasRotatedView = true }
   }
 
   private var headingBadge: some View {
     CameraHeadingBadge(azimuth: viewAzimuth)
       .padding(10)
+  }
+
+  /// レンズを持ち替える。3D の見え方と俯瞰図の扇が同時に変わるので、
+  /// 「その時刻・その天気でファインダーにどう入るか」がこの一つの選択で読める
+  private var focalLengthPicker: some View {
+    Menu {
+      Picker("焦点距離", selection: $focalLength) {
+        ForEach(Self.focalLengths, id: \.self) { value in
+          Text("\(Int(value))mm").tag(value)
+        }
+      }
+    } label: {
+      Label("\(Int(focalLength))mm", systemImage: "camera.aperture")
+        .font(.caption2.bold())
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .padding(10)
   }
 
   /// 覗き回しただけで登録値が変わっては困るので、保存は明示ボタンに分ける
@@ -255,12 +391,43 @@ struct InteractiveSimulatorView: View {
         .font(.caption.bold())
         .foregroundStyle(condition.isBelowHorizon ? .indigo : .orange)
         Spacer()
-        // この画面の数字はすべて予報由来なので、いつ時点のものかを同じ視界に置く
-        ForecastFreshnessLabel(lastFetchedAt: spot.lastFetchedAt)
+        // この画面の数字はすべて予報由来なので、いつ時点のものかを同じ視界に置く。
+        // 保存前のプレビュー地点は上位の画面が自動取得するので、ここでは触らせない
+        // （SwiftData 未登録の spot に対して WeatherService.refresh を呼ぶと context に
+        // 書き込んでしまい、「保存するまで SwiftData に存在しない」という前提が崩れる）
+        if canPersistToSpot {
+          Button {
+            Task { await fetchWeather() }
+          } label: {
+            if isFetchingWeather {
+              ProgressView().controlSize(.mini)
+            } else {
+              ForecastFreshnessLabel(lastFetchedAt: spot.lastFetchedAt)
+            }
+          }
+          .disabled(isFetchingWeather)
+        } else {
+          ForecastFreshnessLabel(lastFetchedAt: spot.lastFetchedAt)
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+
+      // 図の中の影は「被写体の何倍か」でしか読めない。実寸で言えると、線路脇の柵や
+      // ホームの縁まで影が届くかがその場で分かる。高さは仮定値なので基準も併記する
+      if let shadowLengthText, let height = spot.genre.subjectHeightMeters {
+        Text("影の長さ 約\(shadowLengthText)（高さ \(String(format: "%.1f", height)) m 基準）")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
     }
     .padding(.horizontal)
+  }
+
+  private func fetchWeather() async {
+    isFetchingWeather = true
+    try? await WeatherService.refresh(spot: spot, context: modelContext)
+    isFetchingWeather = false
   }
 
   // MARK: - 進行方向
@@ -321,13 +488,28 @@ struct InteractiveSimulatorView: View {
       subjectAzimuth: subjectAzimuth,
       // 3D で見ている向きをそのまま渡す。俯瞰図のカメラと画角の扇が 3D の視点に追従し、
       // 「上の 3D で見ている絵を、真上から見るとこうなる」という関係になる
-      cameraAzimuth: viewAzimuth,
+      // （未回転の未設定地点は nil のままにして、俯瞰図にもカメラと扇を描かせない）
+      cameraAzimuth: displayedCameraAzimuth,
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation,
-      cloudCover: condition.cloudCover
+      cloudCover: condition.cloudCover,
+      // 3D と同じレンズで扇を描く。上の 3D に写っている範囲がそのまま扇の中身になる
+      fovDegrees: fovDegrees
     )
     .aspectRatio(1, contentMode: .fit)
     .padding(.horizontal, 40)
+  }
+
+  /// 年間の光の巡り（月 × 時刻）へ。**この画面の 1 本の時間軸には混ぜない** — 軸が
+  /// 日の中の時刻ではなく月になるので、同じ絵に重ねると連動しているように読めてしまう
+  private var yearlyLightLink: some View {
+    NavigationLink {
+      YearlyLightView(spot: spot, year: selectedYear, cameraAzimuth: displayedCameraAzimuth)
+    } label: {
+      Label("年間の光の巡りを見る", systemImage: "calendar")
+        .font(.subheadline)
+    }
+    .buttonStyle(.bordered)
   }
 
   // MARK: - Map
@@ -358,6 +540,12 @@ struct InteractiveSimulatorView: View {
             Annotation("", coordinate: subjectEndCoord) {
               DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
             }
+          }
+          // 影だけは実寸（メートル）で引く。他の線が読みやすさのための長さなのに対し、
+          // これは「どこまで影がかかるか」そのものなので、縮尺に合わせないと意味が無い
+          if let shadowEndCoord {
+            MapPolyline(coordinates: [spotCoord, shadowEndCoord])
+              .stroke(.black.opacity(0.55), lineWidth: 4)
           }
         }
         .mapStyle(.standard(elevation: .realistic))
@@ -409,9 +597,20 @@ struct InteractiveSimulatorView: View {
       }
       .font(.subheadline)
 
+      // 「いまの光がいつまで続くか」。時刻を送って境目を探さずに済むよう、
+      // 選んでいる時刻を含む時間帯だけを、帯と同じ色で言葉にする
+      if let window = currentIncidenceWindow {
+        Text(
+          "\(window.group.label)  \(window.interval.start.formatted(date: .omitted, time: .shortened)) – \(window.interval.end.formatted(date: .omitted, time: .shortened))"
+        )
+        .font(.caption.bold())
+        .foregroundStyle(window.group.color)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+
       DailyCloudChart(
         conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
-        goldenHourWindows: goldenHourWindows,
+        goldenHourWindows: goldenHourWindows, incidenceWindows: incidenceWindows,
         // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
         onScrub: { isPlaying = false }
       )
