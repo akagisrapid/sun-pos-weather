@@ -154,6 +154,8 @@ enum LightGeometry {
     case sunlit(Incidence)
     /// 太陽が地平線下。方位はあるが直射光は無い
     case belowHorizon
+    /// 太陽は地平線上にあるが、稜線（山・ビルなどの遮蔽物）に隠れて直射光が届かない
+    case occludedByRidge
     /// 太陽は出ているが、地点のカメラ向きが未設定で入射区分を決められない。
     /// 既定値の 0°（真北）で代用すると、決めてもいない向きを根拠に順光・逆光を語ることになる
     case cameraUnset
@@ -165,14 +167,17 @@ enum LightGeometry {
 
     /// 直射光があるか（＝影の話ができるか）。カメラ向きが未設定でも太陽は出ている
     var hasDirectSun: Bool {
-      if case .belowHorizon = self { return false }
-      return true
+      switch self {
+      case .belowHorizon, .occludedByRidge: return false
+      case .sunlit, .cameraUnset: return true
+      }
     }
 
     var label: String {
       switch self {
       case .sunlit(let incidence): return incidence.label
       case .belowHorizon: return "直射光なし"
+      case .occludedByRidge: return "稜線に隠れている"
       case .cameraUnset: return "カメラ向き未設定"
       }
     }
@@ -185,13 +190,33 @@ enum LightGeometry {
   ///     未設定の地点で光の向きが言い切られるのをこの一点で止められる
   ///   - sunAzimuth: 太陽の方位（同上）
   ///   - sunElevation: 太陽の仰角。0°以下では直射光が無いものとして扱う
-  static func illumination(cameraAzimuth: Double?, sunAzimuth: Double, sunElevation: Double)
-    -> Illumination
-  {
+  ///   - isOccludedByRidge: 稜線（山・ビルなどの遮蔽物）に隠れて直射光が届かないか。
+  ///     `isOccludedByRidge(sunAzimuth:sunElevation:sunriseRidge:sunsetRidge:)` で求める
+  static func illumination(
+    cameraAzimuth: Double?, sunAzimuth: Double, sunElevation: Double,
+    isOccludedByRidge: Bool = false
+  ) -> Illumination {
     // 地平線下の判定を先に置く。太陽が出ていないことはカメラ向きを知らなくても言える
     guard sunElevation > 0 else { return .belowHorizon }
+    guard !isOccludedByRidge else { return .occludedByRidge }
     guard let cameraAzimuth else { return .cameraUnset }
     return .sunlit(incidence(cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth))
+  }
+
+  /// 太陽が地平線上にあっても、稜線（山・ビルなどの遮蔽物）に隠れて直射光が届かないか。
+  ///
+  /// `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（東側・西側それぞれ 1 つの
+  /// 遮蔽仰角）をそのまま流用する。太陽が真南（180°）より東なら日の出側、西なら日の入り側の
+  /// 値と比較する — `SolarCalculator.sunTimes` が日の出・日の入りの時刻を決めるのと同じ考え方を
+  /// 一日の任意の時刻へ広げたもの。
+  ///
+  /// **方位ごとに遮蔽の高さが変わる地点（特定方位だけを隠すビルなど）は表現できない**
+  /// （東半分・西半分それぞれ一律の仰角として扱う、山向けの粗い近似）
+  static func isOccludedByRidge(
+    sunAzimuth: Double, sunElevation: Double, sunriseRidge: Double, sunsetRidge: Double
+  ) -> Bool {
+    let ridge = sunAzimuth < 180 ? sunriseRidge : sunsetRidge
+    return ridge > 0 && sunElevation < ridge
   }
 
   /// 方位を 0..<360 に畳む。3D をぐるぐる回すと角度が範囲外へ出ていくため、
@@ -275,7 +300,10 @@ enum LightGeometry {
   ///
   /// 減衰の式は 3D の直射光（`SunLightTransform.sunlightComponent`）と揃えてある。
   /// 俯瞰図と 3D で同じ時刻の光の強さが食い違うと、どちらが正しいのか読めなくなる
-  static func directSunFraction(cloudCover: Int?) -> Double {
+  ///
+  /// `isOccludedByRidge` が true のときは雲量に関わらず 0（稜線が直射光をすべて遮る）
+  static func directSunFraction(cloudCover: Int?, isOccludedByRidge: Bool = false) -> Double {
+    guard !isOccludedByRidge else { return 0 }
     guard let cloudCover else { return 1 }
     let ratio = Double(min(100, max(0, cloudCover))) / 100
     return max(0.08, 1 - ratio * 0.92)
@@ -286,7 +314,9 @@ enum LightGeometry {
   /// **描画の閾値もここを使うこと。** 俯瞰図が影を描くかどうかと、画面の文字が
   /// 「影は出ない」と言うかどうかが別々の数値で決まっていると、絵と言葉が食い違う。
   /// 境界は directSunFraction 換算で crisp ≧ 0.6（雲量 43% 以下）、soft ≧ 0.2（同 87% 以下）
-  static func shadowSharpness(cloudCover: Int?) -> ShadowSharpness {
+  static func shadowSharpness(cloudCover: Int?, isOccludedByRidge: Bool = false) -> ShadowSharpness
+  {
+    guard !isOccludedByRidge else { return .absent }
     guard cloudCover != nil else { return .unknown }
     switch directSunFraction(cloudCover: cloudCover) {
     case 0.6...: return .crisp
@@ -319,6 +349,8 @@ enum LightGeometry {
     switch illumination {
     case .belowHorizon:
       return "太陽は地平線の下（直射光なし）"
+    case .occludedByRidge:
+      return "太陽は稜線の下（直射光なし）"
     case .cameraUnset:
       // 光の質（影の出方）は雲量だけで決まるのでカメラ向きが無くても言える。
       // 言えないのは向き（順光・逆光）だけなので、そこだけを未設定と断る

@@ -78,8 +78,9 @@ enum SunLightTransform {
   /// cloudCover が nil（予報なし）のときは減衰を仮定せず快晴と同じ光量にする。
   /// 0（快晴）で代替すると「予報が無い」と「快晴の予報がある」が区別できなくなるため、
   /// Optional のまま受けて `LightGeometry.directSunFraction` に判断を委ねる
-  static func sunlightComponent(sunElevation: Double, cloudCover: Int?) -> DirectionalLightComponent
-  {
+  static func sunlightComponent(
+    sunElevation: Double, cloudCover: Int?, isOccludedByRidge: Bool = false
+  ) -> DirectionalLightComponent {
     var light = DirectionalLightComponent()
     guard sunElevation > 0 else {
       light.intensity = 0
@@ -89,7 +90,8 @@ enum SunLightTransform {
     let elevationFactor = Float(min(1, max(0.05, sin(sunElevation * .pi / 180) * 1.5)))
     // 曇天では直射がほぼ消える（＝影が出ない）という、実際の見え方に合わせる。
     // 減衰そのものは俯瞰図と共有する（同じ時刻で 2D と 3D の光の強さが食い違わないように）
-    let cloudFactor = Float(LightGeometry.directSunFraction(cloudCover: cloudCover))
+    let cloudFactor = Float(
+      LightGeometry.directSunFraction(cloudCover: cloudCover, isOccludedByRidge: isOccludedByRidge))
     light.intensity = 14000 * elevationFactor * cloudFactor
     light.color = sunlightColor(sunElevation: sunElevation)
     return light

@@ -131,14 +131,17 @@ enum SunConditionCalculator {
   /// ここを走らせ直しても掛かるのは方位の引き算だけ（3D を回すたびに区分が変わるため、
   /// 保持ではなく都度の計算にしてある）。
   ///
-  /// - Parameter cameraAzimuth: **nil（未設定）では空を返す。** 既定の 0° で代用すると、
-  ///   決めてもいない向きを根拠に「順光の時間帯」を並べることになる
+  /// - Parameters:
+  ///   - cameraAzimuth: **nil（未設定）では空を返す。** 既定の 0° で代用すると、
+  ///     決めてもいない向きを根拠に「順光の時間帯」を並べることになる
+  ///   - sunriseRidge, sunsetRidge: 稜線（山・ビルなどの遮蔽物）の仰角。既定 0 は「遮蔽なし」
   /// - Returns: 時間帯は隣どうしが接する。区分が切り替わる瞬間はサンプル間隔ぶん
   ///   （呼び出し側が 15 分刻みなら ±15 分）曖昧なので、境目に隙間を作らず次の区分へ渡す。
-  ///   太陽が地平線下の間は区分そのものが無いので、時間帯も作らない
-  static func incidenceWindows(in conditions: [SunCondition], cameraAzimuth: Double?)
-    -> [IncidenceWindow]
-  {
+  ///   太陽が地平線下・稜線に隠れている間は区分そのものが無いので、時間帯も作らない
+  static func incidenceWindows(
+    in conditions: [SunCondition], cameraAzimuth: Double?,
+    sunriseRidge: Double = 0, sunsetRidge: Double = 0
+  ) -> [IncidenceWindow] {
     guard let cameraAzimuth else { return [] }
     let sorted = conditions.sorted { $0.time < $1.time }
     var windows: [IncidenceWindow] = []
@@ -151,9 +154,12 @@ enum SunConditionCalculator {
     }
 
     for condition in sorted {
+      let occluded = LightGeometry.isOccludedByRidge(
+        sunAzimuth: condition.sunAzimuth, sunElevation: condition.sunElevation,
+        sunriseRidge: sunriseRidge, sunsetRidge: sunsetRidge)
       let group = LightGeometry.illumination(
         cameraAzimuth: cameraAzimuth, sunAzimuth: condition.sunAzimuth,
-        sunElevation: condition.sunElevation
+        sunElevation: condition.sunElevation, isOccludedByRidge: occluded
       ).incidence?.group
       guard group != runGroup else { continue }
       close(at: condition.time)

@@ -92,11 +92,18 @@ private struct SpotRow: View {
   let spot: ShootingSpot
   let condition: SunCondition
 
+  private var isOccludedByRidge: Bool {
+    LightGeometry.isOccludedByRidge(
+      sunAzimuth: condition.sunAzimuth, sunElevation: condition.sunElevation,
+      sunriseRidge: spot.sunriseRidgeElevation, sunsetRidge: spot.sunsetRidgeElevation)
+  }
+
   private var illumination: LightGeometry.Illumination {
     LightGeometry.illumination(
       cameraAzimuth: spot.cameraAzimuth,
       sunAzimuth: condition.sunAzimuth,
-      sunElevation: condition.sunElevation)
+      sunElevation: condition.sunElevation,
+      isOccludedByRidge: isOccludedByRidge)
   }
 
   var body: some View {
@@ -123,6 +130,7 @@ private struct SpotRow: View {
         sunAzimuth: condition.sunAzimuth,
         sunElevation: condition.sunElevation,
         cloudCover: condition.cloudCover,
+        isOccludedByRidge: isOccludedByRidge,
         style: .compact
       )
       .frame(width: 36, height: 36)

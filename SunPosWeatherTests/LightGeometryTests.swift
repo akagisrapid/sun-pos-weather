@@ -264,6 +264,54 @@ struct LightGeometryTests {
     #expect(night.label == LightGeometry.Illumination.belowHorizon.label)
   }
 
+  // MARK: - 稜線による遮蔽
+
+  @Test func lowSunIsOccludedByRidgeOnItsOwnSide() {
+    // 太陽は東（方位90°）で仰角5° → 日の出側の稜線10°より低いので隠れている
+    #expect(
+      LightGeometry.isOccludedByRidge(
+        sunAzimuth: 90, sunElevation: 5, sunriseRidge: 10, sunsetRidge: 0))
+    // 西側の稜線は日の出側には効かない
+    #expect(
+      !LightGeometry.isOccludedByRidge(
+        sunAzimuth: 90, sunElevation: 5, sunriseRidge: 0, sunsetRidge: 30))
+  }
+
+  @Test func sunAboveRidgeCrestIsNotOccluded() {
+    #expect(
+      !LightGeometry.isOccludedByRidge(
+        sunAzimuth: 270, sunElevation: 20, sunriseRidge: 0, sunsetRidge: 15))
+  }
+
+  @Test func zeroRidgeElevationMeansNoOcclusion() {
+    // 0 は「遮蔽なし」。仰角がほぼ0でも隠れない
+    #expect(
+      !LightGeometry.isOccludedByRidge(
+        sunAzimuth: 90, sunElevation: 0.5, sunriseRidge: 0, sunsetRidge: 0))
+  }
+
+  @Test func occludedByRidgeHasNoDirectLight() {
+    let illumination = LightGeometry.illumination(
+      cameraAzimuth: 0, sunAzimuth: 90, sunElevation: 5, isOccludedByRidge: true)
+    guard case .occludedByRidge = illumination else {
+      Issue.record("occludedByRidge を期待したが \(illumination) だった")
+      return
+    }
+    #expect(!illumination.hasDirectSun)
+    #expect(illumination.incidence == nil)
+    #expect(LightGeometry.directSunFraction(cloudCover: 0, isOccludedByRidge: true) == 0)
+    #expect(
+      LightGeometry.shadowSharpness(cloudCover: 0, isOccludedByRidge: true) == .absent)
+  }
+
+  @Test func occludedByRidgeIsDistinctFromBelowHorizon() {
+    // どちらも「直射光なし」だが、稜線に隠れているのと太陽が沈んでいるのは別の事実
+    let occluded = LightGeometry.illumination(
+      cameraAzimuth: 0, sunAzimuth: 90, sunElevation: 5, isOccludedByRidge: true)
+    let night = LightGeometry.illumination(cameraAzimuth: 0, sunAzimuth: 90, sunElevation: -5)
+    #expect(occluded.label != night.label)
+  }
+
   // MARK: - 視程（大気の抜け）
 
   @Test func clarityFollowsVisibility() {

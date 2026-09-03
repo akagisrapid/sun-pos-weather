@@ -26,6 +26,8 @@ struct Train3DScene: View {
   /// nil は予報なし。快晴と同じ光量で描かれるが、それを「快晴の予報がある」と
   /// 読ませないための手がかりは、併置される俯瞰図とインフォバーが担う
   let cloudCover: Int?
+  /// 稜線（山・ビルなどの遮蔽物）に隠れて直射光が届かないか。true では雲量に関わらず直射光ゼロ
+  var isOccludedByRidge: Bool = false
   /// レンズの水平画角（度）。焦点距離を選ぶと変わり、**その時刻・その天気で
   /// ファインダーにどう入るか**がここに出る。俯瞰図の画角の扇と同じ値を受け取ること
   let fovDegrees: Double
@@ -102,7 +104,9 @@ struct Train3DScene: View {
         sun.orientation = SunLightTransform.lightRotation(
           sunAzimuth: sunAzimuth, sunElevation: sunElevation)
         sun.components.set(
-          SunLightTransform.sunlightComponent(sunElevation: sunElevation, cloudCover: cloudCover))
+          SunLightTransform.sunlightComponent(
+            sunElevation: sunElevation, cloudCover: cloudCover,
+            isOccludedByRidge: isOccludedByRidge))
         // 地平線下の太陽は見せない（地面より下に沈んだ球が透けて見えるのを防ぐ）
         sun.findEntity(named: "sunMarker")?.isEnabled = sunElevation > 0
       }

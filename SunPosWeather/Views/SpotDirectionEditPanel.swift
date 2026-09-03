@@ -104,6 +104,8 @@ struct SpotDirectionEditPanel: View {
           isUnset: cameraAzimuth == nil
         )
         Divider().padding(.leading, 52)
+        ridgeEstimateRow
+        Divider().padding(.leading, 52)
         ridgeRow(label: "日の出側の稜線", systemImage: "sunrise", elevation: $sunriseRidge)
         Divider().padding(.leading, 52)
         ridgeRow(label: "日の入り側の稜線", systemImage: "sunset", elevation: $sunsetRidge)
@@ -167,6 +169,27 @@ struct SpotDirectionEditPanel: View {
     }
     .padding(.horizontal)
     .padding(.vertical, 10)
+  }
+
+  private var ridgeEstimateRow: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "mountain.2")
+        .font(.system(size: 15))
+        .foregroundStyle(.orange)
+        .frame(width: 28)
+
+      RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
+        sunriseRidge = clampedToSliderRange(estimate.sunriseRidgeElevation)
+        sunsetRidge = clampedToSliderRange(estimate.sunsetRidgeElevation)
+      }
+    }
+    .padding(.horizontal)
+    .padding(.vertical, 10)
+  }
+
+  /// スライダーの刻み（0...30、1°刻み）に合わせて丸める
+  private func clampedToSliderRange(_ value: Double) -> Double {
+    min(30, max(0, value.rounded()))
   }
 
   /// 稜線の仰角。0 は「遮蔽なし」＝ 従来どおりの幾何学的地平線

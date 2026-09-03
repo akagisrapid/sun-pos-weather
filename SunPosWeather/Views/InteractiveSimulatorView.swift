@@ -52,6 +52,11 @@ struct InteractiveSimulatorView: View {
   /// これから決める段階なので既定で解除しておく
   @State private var isDirectionLocked: Bool
 
+  /// この画面のシミュレーションに稜線遮蔽（`spot.sunriseRidgeElevation` / `sunsetRidgeElevation`）
+  /// を反映するか。地点には保存しない — 「稜線ありなし」を見比べるための、この画面だけの
+  /// 探索用スイッチ（`focalLength` と同じ扱い）
+  @State private var considersRidge = true
+
   /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
   /// 計算し直していると、自動再生が目に見えて重くなる
   @State private var dailyConditions: [SunCondition] = []
@@ -121,9 +126,14 @@ struct InteractiveSimulatorView: View {
     return Calendar.current.date(from: c) ?? Date()
   }
 
-  /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める
+  /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める。
+  /// `considersRidge` と稜線の値そのものも含めるのは、`sunTimes`（recomputeDay 内で計算・
+  /// キャッシュしている）がトグルの切り替えや自動推定・編集パネルでの変更を拾わず、
+  /// 古い日の出入り時刻のまま残ってしまうため
   private var dayKey: String {
-    "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))-\(spot.forecasts.count)"
+    "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))"
+      + "-\(spot.forecasts.count)-\(considersRidge)"
+      + "-\(spot.sunriseRidgeElevation)-\(spot.sunsetRidgeElevation)"
   }
 
   private var condition: SunCondition {
@@ -141,11 +151,28 @@ struct InteractiveSimulatorView: View {
     return viewAzimuth
   }
 
+  /// 地点に稜線の値が入っているか。0（既定値）は「未入力」で、トグルを出しても
+  /// 意味のある切り替えにならないため、UI ごと出さない
+  private var hasRidgeData: Bool {
+    spot.sunriseRidgeElevation > 0 || spot.sunsetRidgeElevation > 0
+  }
+
+  /// 現在時刻の太陽が、地点の稜線（山・ビルなどの遮蔽物）に隠れているか。
+  /// `spot.sunriseRidgeElevation` / `sunsetRidgeElevation` をそのまま流用する。
+  /// `considersRidge` が false の間は常に false（＝稜線なしとして描く）
+  private var isOccludedByRidge: Bool {
+    guard considersRidge else { return false }
+    return LightGeometry.isOccludedByRidge(
+      sunAzimuth: condition.sunAzimuth, sunElevation: condition.sunElevation,
+      sunriseRidge: spot.sunriseRidgeElevation, sunsetRidge: spot.sunsetRidgeElevation)
+  }
+
   private var illumination: LightGeometry.Illumination {
     LightGeometry.illumination(
       cameraAzimuth: displayedCameraAzimuth,
       sunAzimuth: condition.sunAzimuth,
-      sunElevation: condition.sunElevation)
+      sunElevation: condition.sunElevation,
+      isOccludedByRidge: isOccludedByRidge)
   }
 
   /// 焦点距離から求める水平画角。35mm 判の横幅 36mm を基準にする。
@@ -159,7 +186,9 @@ struct InteractiveSimulatorView: View {
   /// 日別の再計算（`recomputeDay`）には載せず都度求める（太陽位置の計算は伴わない）
   private var incidenceWindows: [IncidenceWindow] {
     SunConditionCalculator.incidenceWindows(
-      in: dailyConditions, cameraAzimuth: displayedCameraAzimuth)
+      in: dailyConditions, cameraAzimuth: displayedCameraAzimuth,
+      sunriseRidge: considersRidge ? spot.sunriseRidgeElevation : 0,
+      sunsetRidge: considersRidge ? spot.sunsetRidgeElevation : 0)
   }
 
   /// いま選んでいる時刻を含む時間帯。**「この光がいつまで続くか」がスライダーを
@@ -172,7 +201,9 @@ struct InteractiveSimulatorView: View {
   /// 影が実際に何メートル伸びるか。高さの代表値を置けないジャンル（風景）と、
   /// 影そのものが出ない曇天では出さない（俯瞰図が影を描くかどうかと同じ区分で判断する）
   private var shadowLengthText: String? {
-    guard LightGeometry.shadowSharpness(cloudCover: condition.cloudCover) != .absent,
+    guard
+      LightGeometry.shadowSharpness(
+        cloudCover: condition.cloudCover, isOccludedByRidge: isOccludedByRidge) != .absent,
       let shadow = LightGeometry.shadowLength(
         sunElevation: condition.sunElevation,
         subjectHeightMeters: spot.genre.subjectHeightMeters)
@@ -187,7 +218,9 @@ struct InteractiveSimulatorView: View {
   /// 既定のズーム（600m 四方）では 20m 前後の影はピンに隠れる大きさにしかならないが、
   /// 立ち位置を確かめるところまで寄れば実寸で読める
   private var shadowEndCoord: CLLocationCoordinate2D? {
-    guard LightGeometry.shadowSharpness(cloudCover: condition.cloudCover) != .absent,
+    guard
+      LightGeometry.shadowSharpness(
+        cloudCover: condition.cloudCover, isOccludedByRidge: isOccludedByRidge) != .absent,
       let shadow = LightGeometry.shadowLength(
         sunElevation: condition.sunElevation,
         subjectHeightMeters: spot.genre.subjectHeightMeters)
@@ -308,6 +341,7 @@ struct InteractiveSimulatorView: View {
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation,
       cloudCover: condition.cloudCover,
+      isOccludedByRidge: isOccludedByRidge,
       fovDegrees: fovDegrees,
       viewAzimuth: $viewAzimuth,
       viewPitch: $viewPitch
@@ -389,7 +423,8 @@ struct InteractiveSimulatorView: View {
           systemImage: condition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
         )
         .font(.caption.bold())
-        .foregroundStyle(condition.isBelowHorizon ? .indigo : .orange)
+        .foregroundStyle(
+          condition.isBelowHorizon ? .indigo : (illumination.hasDirectSun ? .orange : .secondary))
         Spacer()
         // この画面の数字はすべて予報由来なので、いつ時点のものかを同じ視界に置く。
         // 保存前のプレビュー地点は上位の画面が自動取得するので、ここでは触らせない
@@ -412,6 +447,19 @@ struct InteractiveSimulatorView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
+      // 稜線の値が無い地点ではトグルを出しても切り替えられるものが無いので、
+      // 代わりに自動推定ボタンを出す（編集パネルを開かなくてもここから稜線を決められる）
+      if hasRidgeData {
+        Toggle("稜線を考慮", isOn: $considersRidge)
+          .font(.caption2)
+          .tint(.orange)
+      } else {
+        RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
+          applyRidgeEstimate(estimate)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+
       // 図の中の影は「被写体の何倍か」でしか読めない。実寸で言えると、線路脇の柵や
       // ホームの縁まで影が届くかがその場で分かる。高さは仮定値なので基準も併記する
       if let shadowLengthText, let height = spot.genre.subjectHeightMeters {
@@ -428,6 +476,15 @@ struct InteractiveSimulatorView: View {
     isFetchingWeather = true
     try? await WeatherService.refresh(spot: spot, context: modelContext)
     isFetchingWeather = false
+  }
+
+  /// 自動推定した稜線を地点へ反映する。覗き回すだけでは動かない進行方向・カメラ向きと違い、
+  /// 明示的にボタンを押した結果なので `WeatherService.refresh` と同じく直接書き込む
+  private func applyRidgeEstimate(_ estimate: TerrainElevationService.RidgeEstimate) {
+    spot.sunriseRidgeElevation = min(30, max(0, estimate.sunriseRidgeElevation.rounded()))
+    spot.sunsetRidgeElevation = min(30, max(0, estimate.sunsetRidgeElevation.rounded()))
+    considersRidge = true
+    if canPersistToSpot { try? modelContext.save() }
   }
 
   // MARK: - 進行方向
@@ -493,6 +550,7 @@ struct InteractiveSimulatorView: View {
       sunAzimuth: condition.sunAzimuth,
       sunElevation: condition.sunElevation,
       cloudCover: condition.cloudCover,
+      isOccludedByRidge: isOccludedByRidge,
       // 3D と同じレンズで扇を描く。上の 3D に写っている範囲がそのまま扇の中身になる
       fovDegrees: fovDegrees
     )
@@ -668,9 +726,12 @@ struct InteractiveSimulatorView: View {
         forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: time)
       )
     }
+    // トグルを切ったのに日の出・日の入り時刻だけ稜線を考慮したままだと、
+    // 「その時刻には太陽が出ているはず」なのに直射光の絵だけ無い、という食い違いになる
     sunTimes = SolarCalculator.sunTimes(
       latitude: spot.latitude, longitude: spot.longitude, date: start,
-      sunriseRidge: spot.sunriseRidgeElevation, sunsetRidge: spot.sunsetRidgeElevation)
+      sunriseRidge: considersRidge ? spot.sunriseRidgeElevation : 0,
+      sunsetRidge: considersRidge ? spot.sunsetRidgeElevation : 0)
     goldenHourWindows = SolarCalculator.goldenHourWindows(
       latitude: spot.latitude, longitude: spot.longitude, date: start)
   }

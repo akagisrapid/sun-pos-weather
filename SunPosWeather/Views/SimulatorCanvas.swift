@@ -34,6 +34,9 @@ struct SimulatorCanvas: View {
   /// その時刻の雲量。nil は「予報なし」（＝快晴ではない）。デフォルト値を持たせていないのは、
   /// 新しい呼び出し側が渡し忘れたまま快晴の絵を描いてしまうのを防ぐため
   let cloudCover: Int?
+  /// 稜線（山・ビルなどの遮蔽物）に隠れて直射光が届かないか。true では雲量に関わらず
+  /// 影・光線を描かない（`LightGeometry.isOccludedByRidge` で求める）
+  var isOccludedByRidge: Bool = false
   /// カメラの水平画角。既定の 40° はおよそ 50mm 相当で、レンズを選ばない呼び出し側
   /// （一覧行・地図カード）の見え方を変えないための値。焦点距離を持つ画面だけが渡す
   var fovDegrees: Double = 40
@@ -41,8 +44,8 @@ struct SimulatorCanvas: View {
 
   init(
     genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double?,
-    sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, fovDegrees: Double = 40,
-    style: Style = .full
+    sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, isOccludedByRidge: Bool = false,
+    fovDegrees: Double = 40, style: Style = .full
   ) {
     self.genre = genre
     self.subjectAzimuth = subjectAzimuth
@@ -50,6 +53,7 @@ struct SimulatorCanvas: View {
     self.sunAzimuth = sunAzimuth
     self.sunElevation = sunElevation
     self.cloudCover = cloudCover
+    self.isOccludedByRidge = isOccludedByRidge
     self.fovDegrees = fovDegrees
     self.style = style
   }
@@ -58,7 +62,9 @@ struct SimulatorCanvas: View {
   private var isSunUp: Bool { sunElevation > 0 }
 
   /// 直射光がどれだけ残るか（0.08...1）。影・光線・面の明暗はすべてこの割合から導く
-  private var directness: Double { LightGeometry.directSunFraction(cloudCover: cloudCover) }
+  private var directness: Double {
+    LightGeometry.directSunFraction(cloudCover: cloudCover, isOccludedByRidge: isOccludedByRidge)
+  }
 
   /// 予報が無い時刻。光の質を仮定できないため快晴と同じ絵になる。
   /// そのままでは「快晴の予報がある」と読めてしまうので、別の手がかりで未確定を示す
@@ -75,12 +81,13 @@ struct SimulatorCanvas: View {
   /// 文字で伝えるときの区分。絵と違って予報なしを快晴に潰さず、そのまま「不明」と言う。
   /// 絵は仮に描くしかないが、言葉なら分からないと言えるため
   private var sharpnessForCaption: LightGeometry.ShadowSharpness {
-    LightGeometry.shadowSharpness(cloudCover: cloudCover)
+    LightGeometry.shadowSharpness(cloudCover: cloudCover, isOccludedByRidge: isOccludedByRidge)
   }
 
   private var illumination: LightGeometry.Illumination {
     LightGeometry.illumination(
-      cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth, sunElevation: sunElevation)
+      cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth, sunElevation: sunElevation,
+      isOccludedByRidge: isOccludedByRidge)
   }
 
   /// 描画の詳細度。同じ図を一覧行の 40pt サムネイルから全画面まで使い回すため、
@@ -485,7 +492,7 @@ struct SimulatorCanvas: View {
       color = sharpnessForCaption == .crisp || sharpnessForCaption == .soft ? .orange : .secondary
     case .belowHorizon:
       color = .indigo
-    case .cameraUnset:
+    case .occludedByRidge, .cameraUnset:
       color = .secondary
     }
     ctx.draw(
