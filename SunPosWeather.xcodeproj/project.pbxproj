@@ -14,19 +14,11 @@
 			remoteGlobalIDString = 98CC335C2FC837FB00AA162D;
 			remoteInfo = SunPosWeather;
 		};
-		98CC33772FC837FD00AA162D /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 98CC33552FC837FB00AA162D /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 98CC335C2FC837FB00AA162D;
-			remoteInfo = SunPosWeather;
-		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		98CC335D2FC837FB00AA162D /* SunPosWeather.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SunPosWeather.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SunPosWeatherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		98CC33762FC837FD00AA162D /* SunPosWeatherUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SunPosWeatherUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -53,11 +45,6 @@
 			path = SunPosWeatherTests;
 			sourceTree = "<group>";
 		};
-		98CC33792FC837FD00AA162D /* SunPosWeatherUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SunPosWeatherUITests;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,13 +62,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		98CC33732FC837FD00AA162D /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -90,7 +70,6 @@
 			children = (
 				98CC335F2FC837FB00AA162D /* SunPosWeather */,
 				98CC336F2FC837FD00AA162D /* SunPosWeatherTests */,
-				98CC33792FC837FD00AA162D /* SunPosWeatherUITests */,
 				98CC335E2FC837FB00AA162D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -100,7 +79,6 @@
 			children = (
 				98CC335D2FC837FB00AA162D /* SunPosWeather.app */,
 				98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */,
-				98CC33762FC837FD00AA162D /* SunPosWeatherUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -153,29 +131,6 @@
 			productReference = 98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		98CC33752FC837FD00AA162D /* SunPosWeatherUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 98CC33862FC837FD00AA162D /* Build configuration list for PBXNativeTarget "SunPosWeatherUITests" */;
-			buildPhases = (
-				98CC33722FC837FD00AA162D /* Sources */,
-				98CC33732FC837FD00AA162D /* Frameworks */,
-				98CC33742FC837FD00AA162D /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				98CC33782FC837FD00AA162D /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				98CC33792FC837FD00AA162D /* SunPosWeatherUITests */,
-			);
-			name = SunPosWeatherUITests;
-			packageProductDependencies = (
-			);
-			productName = SunPosWeatherUITests;
-			productReference = 98CC33762FC837FD00AA162D /* SunPosWeatherUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -190,10 +145,6 @@
 						CreatedOnToolsVersion = 26.4.1;
 					};
 					98CC336B2FC837FD00AA162D = {
-						CreatedOnToolsVersion = 26.4.1;
-						TestTargetID = 98CC335C2FC837FB00AA162D;
-					};
-					98CC33752FC837FD00AA162D = {
 						CreatedOnToolsVersion = 26.4.1;
 						TestTargetID = 98CC335C2FC837FB00AA162D;
 					};
@@ -215,7 +166,6 @@
 			targets = (
 				98CC335C2FC837FB00AA162D /* SunPosWeather */,
 				98CC336B2FC837FD00AA162D /* SunPosWeatherTests */,
-				98CC33752FC837FD00AA162D /* SunPosWeatherUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -229,13 +179,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		98CC336A2FC837FD00AA162D /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		98CC33742FC837FD00AA162D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -259,13 +202,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		98CC33722FC837FD00AA162D /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -273,11 +209,6 @@
 			isa = PBXTargetDependency;
 			target = 98CC335C2FC837FB00AA162D /* SunPosWeather */;
 			targetProxy = 98CC336D2FC837FD00AA162D /* PBXContainerItemProxy */;
-		};
-		98CC33782FC837FD00AA162D /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 98CC335C2FC837FB00AA162D /* SunPosWeather */;
-			targetProxy = 98CC33772FC837FD00AA162D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -521,46 +452,6 @@
 			};
 			name = Release;
 		};
-		98CC33872FC837FD00AA162D /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = TPXR4FNVUK;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = shuya.SunPosWeatherUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				STRING_CATALOG_GENERATE_SYMBOLS = NO;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = SunPosWeather;
-			};
-			name = Debug;
-		};
-		98CC33882FC837FD00AA162D /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = TPXR4FNVUK;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = shuya.SunPosWeatherUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				STRING_CATALOG_GENERATE_SYMBOLS = NO;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = SunPosWeather;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -587,15 +478,6 @@
 			buildConfigurations = (
 				98CC33842FC837FD00AA162D /* Debug */,
 				98CC33852FC837FD00AA162D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
-		98CC33862FC837FD00AA162D /* Build configuration list for PBXNativeTarget "SunPosWeatherUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				98CC33872FC837FD00AA162D /* Debug */,
-				98CC33882FC837FD00AA162D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
