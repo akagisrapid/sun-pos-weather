@@ -263,6 +263,7 @@ struct InteractiveSimulatorView: View {
           mapSection
           canvasSection
           yearlyLightLink
+          WeatherAttributionView()
         }
         .padding(.bottom, 10)
       }

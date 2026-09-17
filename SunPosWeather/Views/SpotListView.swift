@@ -49,6 +49,8 @@ struct SpotListView: View {
             }
           }
           .onDelete(perform: deleteSpots)
+        } footer: {
+          if !spots.isEmpty { WeatherAttributionView() }
         }
       }
       .navigationTitle("撮影地点")

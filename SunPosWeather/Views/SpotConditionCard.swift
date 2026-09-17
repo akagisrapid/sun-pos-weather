@@ -132,6 +132,7 @@ struct SpotConditionCard: View {
         .tint(.orange)
 
       SunConditionSummaryBar(condition: condition)
+      WeatherAttributionView()
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
