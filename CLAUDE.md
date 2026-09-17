@@ -20,9 +20,12 @@ iOS 26 ターゲット、Swift 5.0、Bundle ID: `shuya.SunPosWeather`
 # Build
 xcodebuild -project SunPosWeather.xcodeproj -scheme SunPosWeather -destination 'generic/platform=iOS Simulator' build
 
-# Run unit tests
-xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destination 'generic/platform=iOS Simulator' -only-testing:SunPosWeatherTests
+# Run unit tests（`generic/platform=iOS Simulator` は test では `Tests must be run on a concrete device` で失敗する。具体的なシミュレータを UDID で指定すること）
+xcrun simctl list devices available | grep -A6 "iOS 26"  # デプロイターゲットが iOS 26 なので対応ランタイムの UDID を確認
+xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destination 'platform=iOS Simulator,id=<UDID>' -only-testing:SunPosWeatherTests -testLanguage ja -testRegion JP
 ```
+
+テストを追加したら増分ビルドが変更を拾わないことがあるため、`xcodebuild clean` を挟んでから上記を実行し、追加したテスト名が実行ログに出ているか確認する（`** TEST SUCCEEDED **` は追加したテストが実際に走ったことを意味しない）。CI（`.github/workflows/ios.yml`）も同じ理由で `xcrun simctl list devices available` から iPhone シミュレータの UDID を拾って `-destination platform=iOS Simulator,id=$device` を使っている。
 
 ## 設計方針: スコアを持たない
 
@@ -55,6 +58,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 | `Services/LightGeometry.swift` | カメラ方位と太陽方位から光の入射区分（順光・サイド光・逆光の8区分）と影の方位・長さを導く。**分類の呼び名であってスコアではない** |
 | `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（**X+=東、Y+=上、Z+=南**）へブリッジ。太陽光の向き・強度・色（低い太陽ほど橙）と、被写体の回転を担う。方位→ワールド方向の変換は `worldDirection(azimuth:elevation:)` に集約（3D 側で三角関数を直接書かないこと）。直射光 `sunlightComponent` と天空光 `skylightComponent` は**役割を分けてある**（下記） |
 | `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで**ジャンル別の**被写体シーンを組む（地面・方位マーカー・太陽マーカーは共通、被写体だけが変わる）。`buildScene(genre:)` にデフォルト値は付けない（渡し忘れて風景に列車を描くのを防ぐ）。`trackName` は**回転の適用対象となる被写体の入れ物**で、鉄道なら軌道、飛行機なら滑走路と機体をまとめて指す（列車・機体だけ回すとレールや滑走路が南北に固定されたままになる）。値が `"track"` なのは鉄道から始めた名残。`rootName` / `trackName` は `Train3DScene` の update クロージャから名前で引かれるので、変えるなら参照側も揃える。詳細は下記「3D の被写体はジャンルで変わる」 |
+| `Services/TerrainElevationService.swift` | 公開の地形標高 API（Open Topo Data、SRTM90m。API キー不要だがサードパーティの無料公開インスタンスなので不安定・低速なことがある）で周辺地形から `sunriseRidgeElevation` / `sunsetRidgeElevation` を自動推定する。正東・正西を挟んで ±20° の3方位 × 5距離（1〜40km）をサンプルし、最も高く見える角度をその側の稜線とする粗い推定（`ShootingSpot` が東西それぞれ1つの仰角しか持たないことに合わせてある）。失敗しても呼び出し側の既存値は変えない — `RidgeEstimateButton`（`SpotDirectionEditPanel` / `InteractiveSimulatorView` から呼ぶ）がエラー文言を出すだけに留め、推定値はあくまで既存のスライダーに流し込む目安で、別枠の「確定値」にはしない |
 
 ### 予報の「無い」を 0 と混同しない
 
@@ -83,8 +87,8 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 
 強さの係数と区分は `LightGeometry` に集約してあり、**表現ごとに別々の数値を持たせないこと**:
 
-- `directSunFraction(cloudCover:)` — 直射光の残存割合（0.08...1）。影の濃さ・光線の不透明度・面の明暗・3D の直射光量がすべてこれを通る。2D と 3D で同じ時刻の光の強さが食い違わないよう、`SunLightTransform.sunlightComponent` も同じ関数を使う
-- `shadowSharpness(cloudCover:)` — `crisp` / `soft` / `absent` / `unknown` の 4 区分。**描画の閾値もこれを使う**。影を描くかどうかと、画面の文字が「影は出ない」と言うかどうかが別々の数値で決まっていると、絵と言葉が食い違う
+- `directSunFraction(cloudCover:isOccludedByRidge:)` — 直射光の残存割合（0.08...1）。影の濃さ・光線の不透明度・面の明暗・3D の直射光量がすべてこれを通る。2D と 3D で同じ時刻の光の強さが食い違わないよう、`SunLightTransform.sunlightComponent` も同じ関数を使う。`isOccludedByRidge` が true（下記「稜線遮蔽」）なら雲量に関わらず 0
+- `shadowSharpness(cloudCover:isOccludedByRidge:)` — `crisp` / `soft` / `absent` / `unknown` の 4 区分。**描画の閾値もこれを使う**。影を描くかどうかと、画面の文字が「影は出ない」と言うかどうかが別々の数値で決まっていると、絵と言葉が食い違う
 - `description(illumination:cloudCover:)` — 「順光 ・ 輪郭の柔らかい影」のような一続きの文言。俯瞰図のキャプションと 3D 画面が共有する。面の明暗（`faceDescription`）まで言うのは影が `crisp` のときだけ（曇天で「正面が全面的に照らされる」は嘘になる）
 
 - `clarity(visibilityMeters:)` — `clear` / `slightHaze` / `haze` / `fog` / `unknown`。**雲量とは別の変数**なので `ShadowSharpness` に混ぜない（雲は光の**強さ**を、視程は光の**届く距離**を決める。快晴でも遠景が白く霞む日がある）。`description` が視程に言及するのは実際に遠景が失われる `haze` / `fog` のときだけ — 抜けている日に毎回「遠景まで抜ける」と書いても情報にならず、霞んだ日の一言が埋もれる
@@ -94,6 +98,15 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 `cloudCover` が nil（予報なし）のときは減衰を仮定できないため快晴と同じ絵になる。**それを「快晴の予報がある」と読ませないため、円盤の縁を破線にし、文言は「影の出方は不明」と言う。** 絵は仮に描くしかないが、言葉なら分からないと言える。
 
 雲量による見え方の違いは実機では確かめにくい（その日の予報に曇天の時刻が無ければ晴れの絵しか出ない）。`SimulatorCanvas.swift` 末尾の `#Preview「雲量による見え方の違い」` に 0 / 40 / 70 / 100 / 予報なし を並べてあるので、描画を変えたらそこで確認する。
+
+### 稜線遮蔽は日中にも効く（`LightGeometry.Illumination.occludedByRidge`）
+
+日の出・日の入りの時刻をずらすだけでは、谷間の地点で「日の入りは 18:20 だが実際は 15:00 に西の稜線へ隠れて以降ずっと直射光が無い」という日中の遮蔽を表現できない。`LightGeometry.isOccludedByRidge(sunAzimuth:sunElevation:sunriseRidge:sunsetRidge:)` が太陽の方位（真南より東か西か）で `sunriseRidgeElevation` / `sunsetRidgeElevation` のどちらと比較するかを選び、仰角がそれを下回れば「稜線に隠れている」と判定する。`SolarCalculator.sunTimes` が使うのと同じ2つの値を、日の出・日の入りの瞬間だけでなく一日の任意の時刻へ広げたもの。
+
+- `Illumination` に `occludedByRidge` を追加（`belowHorizon` とは別区分。太陽は地平線上にあるが直射光が届かない状態で、影の話はできない点は `belowHorizon` と同じだが、方位はまだ意味を持つ）。`illumination(cameraAzimuth:sunAzimuth:sunElevation:isOccludedByRidge:)` は地平線下の判定を稜線判定より先に置く（太陽が出ていないことはカメラ向きを知らなくても言えるため）
+- `directSunFraction` / `shadowSharpness` はどちらも `isOccludedByRidge` を受け、true なら雲量計算を待たず遮蔽を優先する（雲が無くても稜線の下では光が届かない）
+- `SimulatorCanvas` / `Train3DScene` / `SunLightTransform.sunlightComponent` / `SunConditionCalculator.incidenceWindows` はすべてこの1つの判定を通す。**表現ごとに稜線判定を持たせないこと**（雲量のときと同じ理由）
+- **方位ごとに遮蔽の高さが変わる地点（特定方位だけを隠すビルなど）は表現できない**。東半分・西半分それぞれ一律の仰角として扱う、山向けの粗い近似のまま
 
 **`SimulatorCanvas` の中心は被写体**（カメラではない）。カメラは「カメラ方位の逆方向」に置き、画角を扇で描く。カメラを中心に据えるとカメラ・被写体・太陽の三者関係が潰れて順光・逆光が読めなくなる。
 
@@ -208,8 +221,10 @@ Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
 - SourceKit が「Cannot find type in scope」を出すことがあるが、これはサブディレクトリ間のクロス参照を SourceKit が単独解決できないだけであり、`xcodebuild` ではエラーにならない
 - RealityKit の `Entity` は MainActor 分離。**テストにも `@MainActor` を付けること**。付け忘れるとアサーションではなくテストホストごとクラッシュし、`Failed to launch app ... server died` という原因の分かりにくい失敗になる
 - 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。保存対象は `SpotConditionCard` がタップ直後に作る未登録の仮 spot（`previewSpot`、`modelContext` 未登録）そのものなので、`InteractiveSimulatorView` で探索した進行方向や取得済みの予報もそのまま引き継がれる。名前は「地点N」、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する。**`previewSpot` は既存インスタンスがあれば必ず再利用する**こと（`previewSpot ?? ShootingSpot(...)`）。`.task(id: preview.id)` は `id` が変わらなくても、詳細画面へ push → pop して `SpotConditionCard` が再表示されるたびに再実行されるため、無条件に作り直すと `InteractiveSimulatorView` で設定した進行方向がそのたびに消える（実機で再現確認済み）
+- **文言は日本語を原文にして `Localizable.xcstrings` に英訳を持つ**（`developmentRegion = ja`、権限文言は `InfoPlist.xcstrings`）。`Text("…")` などのリテラルは自動で対象になるが、**`String` を返すラベル（`LightGeometry` / `SunConditionCalculator` / `SpotGenre` の `label` など）は `String(localized:)` で包むこと** — 包まないと英語環境でも日本語のまま出る。語をつなぐときは部品を連結せず文全体を 1 キーにする（語順が言語で変わる）。日付は `DateFormatter.dateFormat` や `ja_JP` 固定をやめ、`Date.FormatStyle` / `shortMonthSymbols` で端末の言語に従わせる。時刻も `"%02d:%02d"` で組まず `Date.shortTime(in:)` を通す（英語の 12 時間制と混ざると同じ画面に「16:49」と「4:49 PM」が並ぶ）。長さは `Double.lengthText()`（影・高さ、米英はフィート）/ `distanceText()`（視程、米国はマイル）で出し、`" m"` を文字列に埋め込まない。テストは日本語の文言を検証しているので `-testLanguage ja -testRegion JP` 付きで走らせる（CI も同じ）
+- **日付・時刻は地点の現地タイムゾーンで数える**（`ShootingSpot.timeZoneIdentifier` → `spot.timeZone` / `spot.calendar`）。値は `MKReverseGeocodingRequest` で引き（`TimeZoneLookup`）、nil の間は端末のタイムゾーンで代用する。旧地点は一覧の同期・地図での選択・統合画面を開いたときに埋まる。`SolarCalculator.sunTimes` / `goldenHourWindows` / `dayTrack` の `timeZone` にデフォルトは付けていない（端末基準で「その日」を区切ると、時差のある地点で前日の日の入りを拾う）。**新しく日付・時刻を扱うときに `Calendar.current` や `formatted(date:time:)` を直接使わないこと**。一覧（`SpotListView`）は基準日時の壁時計を各地点の現地時刻として読む（同じ瞬間で並べると夕方の地点と深夜の地点を比べることになる）。`RidgeCaptureView` だけは現在地で使う画面なので `.current` のままでよい
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある
-- 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替える。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `SpotDirectionEditPanel` のスライダーで手入力する。
+- 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替え、`LightGeometry.isOccludedByRidge` が日中の任意時刻へ同じ値を広げる（詳細は上記「稜線遮蔽は日中にも効く」）。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `SpotDirectionEditPanel` のスライダーで手入力するほか、`RidgeEstimateButton`（同パネルと `InteractiveSimulatorView` の両方から呼べる）で `TerrainElevationService` による自動推定値を流し込める。推定はあくまで目安であり手動調整を妨げないよう、既存のスライダー値をそのまま上書きするだけで別枠の「確定値」は持たない。
 
 #### 稜線をカメラで取る（`RidgeCaptureView`）
 

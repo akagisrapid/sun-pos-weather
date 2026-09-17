@@ -36,6 +36,8 @@ APP=$(xcodebuild -project SunPosWeather.xcodeproj -scheme SunPosWeather \
 
 xcrun simctl install booted "$APP"
 xcrun simctl launch booted shuya.SunPosWeather
+# 英語表示を見るとき（アプリだけ言語を切り替える。シミュレータ本体の設定は変えない）
+xcrun simctl launch booted shuya.SunPosWeather -AppleLanguages "(en)" -AppleLocale en_US
 ```
 
 Bundle ID は `shuya.SunPosWeather`。
@@ -138,9 +140,11 @@ CLAUDE.md に載っている `-destination 'generic/platform=iOS Simulator'` は
 
 ```bash
 xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather \
-  -destination 'platform=iOS Simulator,id=<UDID>' -only-testing:SunPosWeatherTests
+  -destination 'platform=iOS Simulator,id=<UDID>' -only-testing:SunPosWeatherTests \
+  -testLanguage ja -testRegion JP
 ```
 
+- **`-testLanguage ja` を外さない。** 文言は日本語原文＋英訳の String Catalog なので、英語のシミュレータで走らせると日本語ラベルを検証するテストが落ちる
 - **テストを新しく追加したら `xcodebuild clean` を挟む。** 増分ビルドが変更を拾わず、追加したテストが未実行のまま `** TEST SUCCEEDED **` が出る。テスト名が実行ログに出ているかを必ず確認する
 - アサーションの失敗内容は xcodebuild のログに出ない。xcresult から取る:
 
