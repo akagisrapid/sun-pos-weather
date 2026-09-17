@@ -10,6 +10,8 @@ struct DailyCloudChart: View {
   /// **雲量の推移と同じ時間軸に重ねること自体が目的**で、「順光で雲が少ないのはいつか」を
   /// 二つのグラフを見比べずに読めるようにする。カメラ向き未設定なら空（帯を出さない）
   let incidenceWindows: [IncidenceWindow]
+  /// 横軸の「何時」を数えるカレンダー。地点の現地タイムゾーンのもの
+  let calendar: Calendar
   /// チャートを直接つまんで時刻を変えたときに呼ばれる。自動再生を止めるために使う
   /// （再生中にドラッグすると、送られる値とドラッグした値が奪い合いになる）
   var onScrub: (() -> Void)?
@@ -76,7 +78,7 @@ struct DailyCloudChart: View {
         AxisGridLine()
         AxisValueLabel {
           if let hour = value.as(Int.self) {
-            Text("\(hour)")
+            Text(calendar.hourAxisLabel(hour))
           }
         }
       }
@@ -112,9 +114,6 @@ struct DailyCloudChart: View {
   }
 
   private func hourValue(_ date: Date) -> Double {
-    let cal = Calendar.current
-    let h = cal.component(.hour, from: date)
-    let m = cal.component(.minute, from: date)
-    return Double(h) + Double(m) / 60.0
+    calendar.hourValue(of: date)
   }
 }

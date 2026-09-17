@@ -27,6 +27,7 @@ enum WeeklyForecastDigest {
   /// - Parameters:
   ///   - latitude/longitude: 日の出・日の入りの算出に使う。緯度によって日中の長さが大きく変わるため、
   ///     固定の時間帯（6〜18時など）で切ると高緯度・冬季でずれる
+  ///   - calendar: 日の区切り。**地点の現地タイムゾーンのもの**（`ShootingSpot.calendar`）を渡す
   ///   - dayLimit: 返す日数の上限。WeatherKit の取得範囲が7日なので既定も7
   static func summaries<F: ForecastPoint>(
     from forecasts: [F], latitude: Double, longitude: Double,
@@ -38,7 +39,8 @@ enum WeeklyForecastDigest {
 
     return grouped.keys.sorted().prefix(dayLimit).map { day in
       let daytime = daytimePoints(
-        grouped[day] ?? [], on: day, latitude: latitude, longitude: longitude)
+        grouped[day] ?? [], on: day, latitude: latitude, longitude: longitude,
+        timeZone: calendar.timeZone)
 
       guard !daytime.isEmpty else {
         return DailyForecastSummary(
@@ -62,11 +64,12 @@ enum WeeklyForecastDigest {
   /// 日中の予報が1点も無い日は、その日の全予報にフォールバックする
   /// （空の要約を返すと「予報が無い日」と区別できなくなる）
   private static func daytimePoints<F: ForecastPoint>(
-    _ points: [F], on day: Date, latitude: Double, longitude: Double
+    _ points: [F], on day: Date, latitude: Double, longitude: Double, timeZone: TimeZone
   ) -> [F] {
     // 日の出・日の入りの算出には正午を渡す。0 時だと前日側の日の出を拾う実装差に巻き込まれる
     let noon = day.addingTimeInterval(12 * 3600)
-    let times = SolarCalculator.sunTimes(latitude: latitude, longitude: longitude, date: noon)
+    let times = SolarCalculator.sunTimes(
+      latitude: latitude, longitude: longitude, date: noon, timeZone: timeZone)
     guard let sunrise = times.sunrise, let sunset = times.sunset else { return points }
 
     let daytime = points.filter { $0.time >= sunrise && $0.time <= sunset }

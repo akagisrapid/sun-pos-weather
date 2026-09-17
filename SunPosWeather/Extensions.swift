@@ -25,3 +25,67 @@ extension CLLocationCoordinate2D {
     return (degrees + 360).truncatingRemainder(dividingBy: 360)
   }
 }
+
+extension Calendar {
+  /// 端末の暦設定のまま、タイムゾーンだけを差し替えたカレンダー。
+  /// 「その日」「何時」は撮影地点の現地時刻で数えるので、`Calendar.current` をそのまま使わない
+  static func current(in timeZone: TimeZone) -> Calendar {
+    var calendar = Calendar.current
+    calendar.timeZone = timeZone
+    return calendar
+  }
+
+  /// 0 時からの経過時間（時、分を小数で含む）。チャートの横軸やスライダーの値
+  func hourValue(of date: Date) -> Double {
+    Double(component(.hour, from: date)) + Double(component(.minute, from: date)) / 60
+  }
+}
+
+extension Date {
+  /// 指定タイムゾーンでの「14:05」形式の時刻
+  func shortTime(in timeZone: TimeZone) -> String {
+    formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
+  }
+}
+
+extension TimeZone {
+  /// 端末と時差がある地点でだけ出す「現地 GMT+1」表示。時差が無ければ nil（出す意味が無い）
+  func localTimeNote(at date: Date) -> String? {
+    guard secondsFromGMT(for: date) != TimeZone.current.secondsFromGMT(for: date) else {
+      return nil
+    }
+    return String(localized: "現地 \(abbreviation(for: date) ?? identifier)")
+  }
+}
+
+extension Calendar {
+  /// チャートの時刻目盛り（0・6・12・18・24 時）の表記。端末の言語と 12/24 時間制に従う
+  /// （英語なら「6 AM」、日本語なら「6時」）。24 時は翌 0 時として表記する
+  func hourAxisLabel(_ hour: Int) -> String {
+    guard let date = date(bySettingHour: hour % 24, minute: 0, second: 0, of: Date()) else {
+      return "\(hour)"
+    }
+    return date.formatted(Date.FormatStyle(timeZone: timeZone).hour())
+  }
+}
+
+extension Double {
+  /// メートルで持っている**身近な長さ**（影・被写体の高さ）を地域の単位系で出す。
+  /// 米英ではフィートになる。有効数字 2 桁（「5.7 m」「24 m」「19 ft」）
+  func lengthText(locale: Locale = .autoupdatingCurrent) -> String {
+    Measurement(value: self, unit: UnitLength.meters).formatted(
+      .measurement(width: .abbreviated, usage: .general, numberFormatStyle: Self.twoDigits)
+        .locale(locale))
+  }
+
+  /// メートルで持っている**遠い距離**（視程）を地域の単位系で出す。
+  /// 米国ではマイルになる（「850 m」「12 km」「0.53 mi」）
+  func distanceText(locale: Locale = .autoupdatingCurrent) -> String {
+    Measurement(value: self, unit: UnitLength.meters).formatted(
+      .measurement(width: .abbreviated, usage: .road, numberFormatStyle: Self.twoDigits)
+        .locale(locale))
+  }
+
+  private static let twoDigits = FloatingPointFormatStyle<Double>.number.precision(
+    .significantDigits(1...2))
+}

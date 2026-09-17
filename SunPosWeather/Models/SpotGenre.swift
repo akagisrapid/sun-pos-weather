@@ -10,10 +10,10 @@ enum SpotGenre: String, Codable, CaseIterable, Identifiable {
 
   var label: String {
     switch self {
-    case .railway: return "鉄道"
-    case .landscape: return "風景"
-    case .aircraft: return "飛行機"
-    case .other: return "その他"
+    case .railway: return String(localized: "鉄道")
+    case .landscape: return String(localized: "風景")
+    case .aircraft: return String(localized: "飛行機")
+    case .other: return String(localized: "その他")
     }
   }
 
@@ -29,10 +29,10 @@ enum SpotGenre: String, Codable, CaseIterable, Identifiable {
   /// 被写体の軸方向スライダー・補助線のラベル。nil の場合はその UI 自体を非表示にする
   var subjectAxisLabel: String? {
     switch self {
-    case .railway: return "列車進行方向"
+    case .railway: return String(localized: "列車進行方向")
     case .landscape: return nil
-    case .aircraft: return "滑走路方位"
-    case .other: return "被写体方位"
+    case .aircraft: return String(localized: "滑走路方位")
+    case .other: return String(localized: "被写体方位")
     }
   }
 

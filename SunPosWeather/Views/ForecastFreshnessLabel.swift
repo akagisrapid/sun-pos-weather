@@ -29,14 +29,13 @@ struct ForecastFreshnessLabel: View {
   }
 
   private var text: String {
-    guard let lastFetchedAt else { return "予報 未取得" }
+    guard let lastFetchedAt else { return String(localized: "予報 未取得") }
     let elapsed = Date().timeIntervalSince(lastFetchedAt)
     // 1分未満を「0分前」と出さない。取得直後は「たった今」の方が短く正確
-    if elapsed < 60 { return "予報 たった今" }
+    if elapsed < 60 { return String(localized: "予報 たった今") }
     let formatter = RelativeDateTimeFormatter()
-    formatter.locale = Locale(identifier: "ja_JP")
     formatter.unitsStyle = .short
-    return "予報 \(formatter.localizedString(for: lastFetchedAt, relativeTo: Date()))"
+    return String(localized: "予報 \(formatter.localizedString(for: lastFetchedAt, relativeTo: Date()))")
   }
 }
 

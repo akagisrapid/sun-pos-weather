@@ -10,7 +10,7 @@ struct CameraHeadingBadge: View {
 
   var body: some View {
     Label(
-      String(format: "カメラ %.0f° %@", normalized, compassLabel),
+      String(localized: "カメラ \(Int(normalized.rounded()) % 360)° \(compassLabel)"),
       systemImage: "camera.fill"
     )
     .font(.caption2.bold())
@@ -23,8 +23,12 @@ struct CameraHeadingBadge: View {
 
   private var compassLabel: String {
     let directions = [
-      "北", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東",
-      "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西",
+      String(localized: "北"), String(localized: "北北東"), String(localized: "北東"),
+      String(localized: "東北東"), String(localized: "東"), String(localized: "東南東"),
+      String(localized: "南東"), String(localized: "南南東"), String(localized: "南"),
+      String(localized: "南南西"), String(localized: "南西"), String(localized: "西南西"),
+      String(localized: "西"), String(localized: "西北西"), String(localized: "北西"),
+      String(localized: "北北西"),
     ]
     return directions[Int((normalized + 11.25) / 22.5) % 16]
   }

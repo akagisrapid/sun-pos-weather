@@ -22,12 +22,23 @@ final class ShootingSpot {
   // 日の出側と日の入り側で別に持つ（西に山・東は開けた谷という地点がありふれているため）
   var sunriseRidgeElevation: Double = 0
   var sunsetRidgeElevation: Double = 0
+  /// 地点の現地タイムゾーン（IANA 識別子）。**日付・時刻はすべてこれで数える**（東京の端末で
+  /// ロンドンの地点を見ても、スライダーの 16:00 はロンドンの 16:00）。
+  /// nil は「まだ引けていない」で、`resolveTimeZoneIfNeeded()` が逆ジオコーディングで埋める。
+  /// それまでは端末のタイムゾーンで代用する（圏外でも画面は出せる）
+  var timeZoneIdentifier: String? = nil
   @Relationship(deleteRule: .cascade) var forecasts: [HourlyForecast]
 
   var genre: SpotGenre {
     get { SpotGenre(rawValue: genreRaw) ?? .railway }
     set { genreRaw = newValue.rawValue }
   }
+
+  var timeZone: TimeZone {
+    timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current
+  }
+
+  var calendar: Calendar { .current(in: timeZone) }
 
   init(
     name: String, latitude: Double, longitude: Double,

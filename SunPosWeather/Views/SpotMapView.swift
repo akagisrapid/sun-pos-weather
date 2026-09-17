@@ -31,10 +31,15 @@ struct SpotMapView: View {
   @State private var cameraPosition: MapCameraPosition = .userLocation(fallback: .automatic)
   @State private var preview: MapPreview?
   @State private var previewDay = Date()
-  @State private var previewHour: Double = Self.currentHour()
+  @State private var previewHour: Double = Calendar.current.hourValue(of: Date())
+  /// プレビュー中の地点の現地タイムゾーン。**日付・時刻はこれで数える。** nil はまだ引けていない
+  /// （端末のタイムゾーンで代用する）
+  @State private var previewTimeZone: TimeZone?
+
+  private var previewCalendar: Calendar { .current(in: previewTimeZone ?? .current) }
 
   private var previewDateTime: Date {
-    let cal = Calendar.current
+    let cal = previewCalendar
     var comps = cal.dateComponents([.year, .month, .day], from: previewDay)
     let totalMinutes = Int((previewHour * 60).rounded())
     comps.hour = totalMinutes / 60
@@ -134,6 +139,7 @@ struct SpotMapView: View {
             }
             if let coord = proxy.convert(point, from: .local) {
               preview = .coordinate(coord)
+              previewTimeZone = nil
               resetPreviewTime()
             }
           }
@@ -144,6 +150,7 @@ struct SpotMapView: View {
             preview: preview,
             day: $previewDay,
             hour: $previewHour,
+            timeZone: previewTimeZone ?? .current,
             onSave: { spot in quickSave(spot) },
             onDelete: { spot in deleteSpot(spot) },
             onClose: { self.preview = nil }
@@ -154,6 +161,7 @@ struct SpotMapView: View {
         }
       }
       .animation(.spring(duration: 0.25), value: preview?.id)
+      .task(id: preview?.id) { await resolvePreviewTimeZone() }
       .navigationTitle("地図")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -173,6 +181,7 @@ struct SpotMapView: View {
 
   private func selectSpot(_ spot: ShootingSpot) {
     preview = .spot(spot)
+    previewTimeZone = spot.timeZoneIdentifier == nil ? nil : spot.timeZone
     resetPreviewTime()
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
     cameraPosition = .region(
@@ -190,7 +199,8 @@ struct SpotMapView: View {
   /// 探索中にシミュレーターで決めた進行方向（`subjectAzimuth`）や、取得済みの予報がそのまま
   /// 引き継がれる（作り直すと両方とも既定値・空に戻ってしまう）
   private func quickSave(_ spot: ShootingSpot) {
-    spot.name = "地点\(spots.count + 1)"
+    spot.name = String(localized: "地点\(spots.count + 1)")
+    spot.timeZoneIdentifier = spot.timeZoneIdentifier ?? previewTimeZone?.identifier
     modelContext.insert(spot)
     for forecast in spot.forecasts {
       forecast.spot = spot
@@ -202,14 +212,25 @@ struct SpotMapView: View {
 
   private func resetPreviewTime() {
     previewDay = Date()
-    previewHour = Self.currentHour()
+    previewHour = previewCalendar.hourValue(of: Date())
   }
 
-  private static func currentHour() -> Double {
-    let cal = Calendar.current
-    let now = Date()
-    return Double(cal.component(.hour, from: now)) + Double(cal.component(.minute, from: now))
-      / 60.0
+  /// プレビュー中の地点の現地タイムゾーンを引く。引けたら「いま」を現地時刻で選び直す
+  /// （端末の時刻のままだと、時差のある地点で時差ぶん違う時刻の光を見せてしまう）
+  private func resolvePreviewTimeZone() async {
+    guard let target = preview, previewTimeZone == nil else { return }
+    let timeZone: TimeZone?
+    switch target {
+    case .spot(let spot):
+      await spot.resolveTimeZoneIfNeeded()
+      timeZone = spot.timeZoneIdentifier == nil ? nil : spot.timeZone
+    case .coordinate(let coord):
+      timeZone = await TimeZoneLookup.timeZone(latitude: coord.latitude, longitude: coord.longitude)
+    }
+    // 引いている間に別の地点へ移っていたら捨てる
+    guard let timeZone, preview?.id == target.id else { return }
+    previewTimeZone = timeZone
+    resetPreviewTime()
   }
 }
 

@@ -95,7 +95,7 @@ struct SpotDirectionEditPanel: View {
           Divider().padding(.leading, 52)
         }
         directionRow(
-          label: "カメラ向き",
+          label: String(localized: "カメラ向き"),
           systemImage: "camera",
           color: .teal,
           // スライダーは値を必要とするので 0 から始めるが、触るまでは「未設定」と表示する。
@@ -106,9 +106,9 @@ struct SpotDirectionEditPanel: View {
         Divider().padding(.leading, 52)
         ridgeEstimateRow
         Divider().padding(.leading, 52)
-        ridgeRow(label: "日の出側の稜線", systemImage: "sunrise", elevation: $sunriseRidge)
+        ridgeRow(label: String(localized: "日の出側の稜線"), systemImage: "sunrise", elevation: $sunriseRidge)
         Divider().padding(.leading, 52)
-        ridgeRow(label: "日の入り側の稜線", systemImage: "sunset", elevation: $sunsetRidge)
+        ridgeRow(label: String(localized: "日の入り側の稜線"), systemImage: "sunset", elevation: $sunsetRidge)
       }
 
       Divider()
@@ -118,7 +118,7 @@ struct SpotDirectionEditPanel: View {
         if let axisLabel = genre.subjectAxisLabel {
           legendItem(color: genre.axisColor, label: axisLabel)
         }
-        legendItem(color: .teal, label: "カメラ")
+        legendItem(color: .teal, label: String(localized: "カメラ"))
         Spacer()
         if hasChanges {
           Button {
@@ -155,7 +155,7 @@ struct SpotDirectionEditPanel: View {
           Text(label)
             .font(.subheadline)
           Spacer()
-          Text(isUnset ? "未設定" : compassLabel(azimuth.wrappedValue))
+          Text(isUnset ? String(localized: "未設定") : compassLabel(azimuth.wrappedValue))
             .font(.system(.subheadline, design: .monospaced))
             .foregroundStyle(isUnset ? .secondary : color)
           Text(isUnset ? "—" : String(format: "%.0f°", azimuth.wrappedValue))
@@ -207,7 +207,7 @@ struct SpotDirectionEditPanel: View {
             .font(.subheadline)
           Spacer()
           Text(
-            elevation.wrappedValue > 0 ? String(format: "%.0f°", elevation.wrappedValue) : "遮蔽なし"
+            elevation.wrappedValue > 0 ? String(format: "%.0f°", elevation.wrappedValue) : String(localized: "遮蔽なし")
           )
           .font(.system(.subheadline, design: .monospaced))
           .foregroundStyle(elevation.wrappedValue > 0 ? .orange : .secondary)

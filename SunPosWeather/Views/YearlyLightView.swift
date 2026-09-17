@@ -31,10 +31,10 @@ struct YearlyLightView: View {
     }
     .navigationTitle("年間の光の巡り")
     .navigationBarTitleDisplayMode(.inline)
-    .task(id: "\(year)-\(cameraAzimuth ?? -1)") {
+    .task(id: "\(year)-\(cameraAzimuth ?? -1)-\(spot.timeZone.identifier)") {
       rows = SunConditionCalculator.monthlyIncidenceWindows(
         latitude: spot.latitude, longitude: spot.longitude,
-        cameraAzimuth: cameraAzimuth, year: year)
+        cameraAzimuth: cameraAzimuth, year: year, calendar: spot.calendar)
     }
   }
 
@@ -62,7 +62,7 @@ struct YearlyLightView: View {
           AxisMarks(values: [0, 6, 12, 18, 24]) { value in
             AxisGridLine()
             AxisValueLabel {
-              if let hour = value.as(Int.self) { Text("\(hour)").font(.caption) }
+              if let hour = value.as(Int.self) { Text(spot.calendar.hourAxisLabel(hour)).font(.caption) }
             }
           }
         }
@@ -101,13 +101,10 @@ struct YearlyLightView: View {
     }
   }
 
-  private func monthLabel(_ month: Int) -> String { "\(month)月" }
+  private func monthLabel(_ month: Int) -> String { spot.calendar.shortMonthSymbols[month - 1] }
 
   private func hourValue(_ date: Date) -> Double {
-    let cal = Calendar.current
-    let h = cal.component(.hour, from: date)
-    let m = cal.component(.minute, from: date)
-    return Double(h) + Double(m) / 60
+    spot.calendar.hourValue(of: date)
   }
 }
 

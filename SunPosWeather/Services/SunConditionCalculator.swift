@@ -32,14 +32,14 @@ struct SunCondition: Identifiable {
   /// 負の仰角は天文学の薄明区分に従う（薄明は太陽が地平線より「下」にある時間帯を指す）
   var elevationPhaseLabel: String {
     switch sunElevation {
-    case ..<(-18): return "夜"
-    case ..<(-12): return "天文薄明"
-    case ..<(-6): return "航海薄明"
-    case ..<0: return "ブルーアワー"
-    case ..<5: return "日の出入り前後"
-    case ..<20: return "ゴールデンタイム"
-    case ..<45: return "日中"
-    default: return "高い太陽"
+    case ..<(-18): return String(localized: "夜")
+    case ..<(-12): return String(localized: "天文薄明")
+    case ..<(-6): return String(localized: "航海薄明")
+    case ..<0: return String(localized: "ブルーアワー")
+    case ..<5: return String(localized: "日の出入り前後")
+    case ..<20: return String(localized: "ゴールデンタイム")
+    case ..<45: return String(localized: "日中")
+    default: return String(localized: "高い太陽")
     }
   }
 
@@ -202,7 +202,7 @@ enum SunConditionCalculator {
 
   /// 指定した日（同じカレンダー日）の forecasts のみに絞った時系列の太陽・天気状況
   static func conditions(for spot: ShootingSpot, on day: Date) -> [SunCondition] {
-    let cal = Calendar.current
+    let cal = spot.calendar
     let dayForecasts = spot.forecasts.filter { cal.isDate($0.time, inSameDayAs: day) }
     return conditions(for: spot, forecasts: dayForecasts)
   }
@@ -307,12 +307,12 @@ enum SunConditionCalculator {
 
   /// 雲量の事実ベースの分類（スコアではない）。nil（予報範囲外）は「予報なし」
   static func cloudLabel(_ cover: Int?) -> String {
-    guard let cover else { return "予報なし" }
+    guard let cover else { return String(localized: "予報なし") }
     switch cover {
-    case ..<20: return "快晴"
-    case ..<50: return "晴れ"
-    case ..<80: return "曇りがち"
-    default: return "曇り"
+    case ..<20: return String(localized: "快晴")
+    case ..<50: return String(localized: "晴れ")
+    case ..<80: return String(localized: "曇りがち")
+    default: return String(localized: "曇り")
     }
   }
 }

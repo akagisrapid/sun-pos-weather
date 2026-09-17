@@ -12,8 +12,16 @@ struct SpotListView: View {
 
   private var rows: [(spot: ShootingSpot, condition: SunCondition)] {
     spots.map {
-      (spot: $0, condition: SunConditionCalculator.condition(for: $0, at: referenceDate))
+      (spot: $0, condition: SunConditionCalculator.condition(for: $0, at: localDate(for: $0)))
     }
+  }
+
+  /// 基準日時の「〇月〇日 16:00」を、各地点の**現地の** 16:00 として読む。
+  /// 同じ瞬間で並べると、時差のある地点では夕方の地点と深夜の地点を比べることになる
+  private func localDate(for spot: ShootingSpot) -> Date {
+    let components = Calendar.current.dateComponents(
+      [.year, .month, .day, .hour, .minute], from: referenceDate)
+    return spot.calendar.date(from: components) ?? referenceDate
   }
 
   /// 基準日時が現在からずれているか。ずれているときだけ「現在」に戻す導線を出す
@@ -28,7 +36,6 @@ struct SpotListView: View {
           DatePicker(
             "日時", selection: $referenceDate, displayedComponents: [.date, .hourAndMinute]
           )
-          .environment(\.locale, Locale(identifier: "ja_JP"))
 
           if isShiftedFromNow {
             Button {
@@ -39,7 +46,7 @@ struct SpotListView: View {
             }
           }
         } footer: {
-          Text("すべての地点をこの日時で並べます。7日先までは雲量も反映されます")
+          Text("すべての地点を、それぞれの現地時刻でこの日時にそろえて並べます。7日先までは雲量も反映されます")
         }
 
         Section {
@@ -78,6 +85,9 @@ struct SpotListView: View {
 
   private func sync(force: Bool) async {
     guard !spots.isEmpty else { return }
+    for spot in spots {
+      await spot.resolveTimeZoneIfNeeded()
+    }
     isSyncing = true
     _ = await WeatherService.syncAll(spots: spots, context: modelContext, force: force)
     isSyncing = false
@@ -141,10 +151,14 @@ private struct SpotRow: View {
         // 一覧の主目的は「いまこの地点はどんな光か」。仰角や雲量の数字だけでは
         // 他の Sun position 系アプリと同じ見え方になるため、光の向きと質を言葉で出す
         IncidenceLabel(illumination: illumination, font: .caption2)
-        HStack(spacing: 4) {
+        // フェーズと雲量を 1 行に詰めると「ゴールデンタイム ☁ 100%」が列に収まらず、フェーズの方が
+        // 「ゴールデ…」と切れる。行を分ければ地点名の列を削らずに済む
+        Group {
           Text(condition.elevationPhaseLabel)
-          Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
-          Text(condition.cloudCover.map { "\($0)%" } ?? "予報なし")
+          HStack(spacing: 4) {
+            Image(systemName: SunConditionCalculator.cloudIcon(condition.cloudCover))
+            Text(condition.cloudCover.map { "\($0)%" } ?? String(localized: "予報なし"))
+          }
         }
         .font(.caption2)
         .foregroundStyle(.secondary)

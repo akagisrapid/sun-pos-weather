@@ -37,7 +37,7 @@ struct SunConditionSummaryBar: View {
         cell(
           icon: "umbrella",
           iconColor: .indigo,
-          label: "降水確率",
+          label: String(localized: "降水確率"),
           value: "\(precipitation)%"
         )
       }
@@ -63,12 +63,9 @@ struct SunConditionSummaryBar: View {
     .frame(maxWidth: .infinity)
   }
 
-  /// 視程の表示。20km 以上は WeatherKit 側も頭打ちの値を返すため「20km+」と書く
+  /// 視程の表示。単位は地域に従う（米国はマイル）。20km 以上は WeatherKit 側も頭打ちの値を
+  /// 返すため「20 km+」と書く
   static func visibilityText(_ meters: Double) -> String {
-    switch meters {
-    case ..<1000: return String(format: "%.0fm", meters)
-    case ..<20000: return String(format: "%.0fkm", meters / 1000)
-    default: return "20km+"
-    }
+    meters < 20000 ? meters.distanceText() : "\(20000.0.distanceText())+"
   }
 }

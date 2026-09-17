@@ -151,9 +151,10 @@
 				};
 			};
 			buildConfigurationList = 98CC33582FC837FB00AA162D /* Build configuration list for PBXProject "SunPosWeather" */;
-			developmentRegion = en;
+			developmentRegion = ja;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				ja,
 				en,
 				Base,
 			);
