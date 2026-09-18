@@ -157,6 +157,8 @@ struct SpotMapView: View {
           )
           .padding(.horizontal)
           .padding(.bottom, 8)
+          // iPad で地図の全幅に広がると、日時と天気が両端に離れて 1 枚のカードに見えなくなる
+          .frame(maxWidth: Layout.contentMaxWidth)
           .transition(.move(edge: .bottom).combined(with: .opacity))
         }
       }

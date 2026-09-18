@@ -55,8 +55,7 @@ Apple が受け取った情報の扱いは Apple のプライバシーポリシ�
 
 ### お問い合わせ
 
-<!-- App Store Connect のサポート連絡先と同じものを入れてください -->
-連絡先: <SUPPORT_EMAIL>
+連絡先: akagisrapid@gmail.com
 
 ---
 
@@ -112,4 +111,4 @@ If this policy changes, this page will be updated and the "Last updated" date re
 
 ### Contact
 
-Contact: <SUPPORT_EMAIL>
+Contact: akagisrapid@gmail.com

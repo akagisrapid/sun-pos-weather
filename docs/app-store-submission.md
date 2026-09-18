@@ -38,8 +38,9 @@ Open Topo Data へ送っているので、送っていないとは答えられ�
 - [ ] プライバシーポリシーの公開 URL（`docs/privacy-policy.md` を GitHub Pages などで公開し、
       文中の `<SUPPORT_EMAIL>` を実際の連絡先に置き換える）
 - [ ] サポート URL
-- [ ] スクリーンショット（6.9 インチ iPhone。iPad 対応を続けるなら iPad 用も必要）
-- [ ] iPad 対応を続けるかの判断（現在 `TARGETED_DEVICE_FAMILY = "1,2"`）
+- [ ] スクリーンショット（6.9 インチ iPhone と 13 インチ iPad の両方）
+- [x] iPad 対応を続ける（`TARGETED_DEVICE_FAMILY = "1,2"` のまま）。1 カラムの中身に上限幅
+      （`Layout.contentMaxWidth`）を付けて、iPad Pro 13 インチで確認済み
 - [ ] 「稜線」タブの実機確認（AR はシミュレータで動かない）
 - [ ] アプリ名・説明文・キーワード
 

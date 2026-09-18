@@ -264,6 +264,8 @@ struct InteractiveSimulatorView: View {
           WeatherAttributionView()
         }
         .padding(.bottom, 10)
+        .frame(maxWidth: Layout.contentMaxWidth)
+        .frame(maxWidth: .infinity)
       }
       .safeAreaInset(edge: .bottom) { playbackBar }
       .navigationBarTitleDisplayMode(.inline)
@@ -712,6 +714,9 @@ struct InteractiveSimulatorView: View {
     }
     .padding(.horizontal)
     .padding(.vertical, 10)
+    // iPad では中身だけを 1 カラム幅に絞る。背景は画面の端まで伸ばす（途中で切れた帯に見えるため）
+    .frame(maxWidth: Layout.contentMaxWidth)
+    .frame(maxWidth: .infinity)
     .background(.regularMaterial)
   }
 

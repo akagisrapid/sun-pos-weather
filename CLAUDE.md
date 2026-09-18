@@ -216,6 +216,16 @@ Z+ = 南: (0,0,-1) × (0,1,0) = (1,0,0) = 東  ← 正しい
 - 角度の比較には `LightGeometry.angularDifference` を使う。359° と 1° の差は 2° であって 358° ではない。3D は何周でも回せるので、素朴な減算では「変更あり」の判定が壊れる
 - `CLLocationCoordinate2D.offset(bearing:meters:)`（`Extensions.swift`）で方位＋距離から座標を算出し、地図上の被写体軸・太陽方位のラインを描画
 
+### iPad は 1 カラムに上限幅を付ける
+
+iPad も対象（`TARGETED_DEVICE_FAMILY = "1,2"`）。画面幅をそのまま使うと、**正方形で描く俯瞰図
+（`SimulatorCanvas` の `aspectRatio(1)`）が画面からはみ出し**、3D と地図は横に間延びする。
+`Layout.contentMaxWidth`（`Extensions.swift`、560pt）を 1 カラムの中身に掛けて防ぐ。iPhone は
+最も広い端末でも 440pt 程度なので、この値に掛からない（＝iPhone の見た目は変わらない）。
+
+下部固定の操作バー（`InteractiveSimulatorView.playbackBar`）は**中身だけを絞り、背景（`.regularMaterial`）は
+画面の端まで伸ばす**こと。背景ごと絞ると、画面の途中で切れた帯に見える。
+
 ### Notes
 - `PBXFileSystemSynchronizedRootGroup` を使用しているため、`SunPosWeather/` 以下にファイルを追加するだけでターゲットに自動取り込みされる（`project.pbxproj` の手動編集不要）
 - SourceKit が「Cannot find type in scope」を出すことがあるが、これはサブディレクトリ間のクロス参照を SourceKit が単独解決できないだけであり、`xcodebuild` ではエラーにならない

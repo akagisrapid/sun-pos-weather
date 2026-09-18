@@ -89,3 +89,10 @@ extension Double {
   private static let twoDigits = FloatingPointFormatStyle<Double>.number.precision(
     .significantDigits(1...2))
 }
+
+/// 1 カラムの中身の上限幅。iPad の広い画面でそのまま広げると、正方形で描く俯瞰図が
+/// 画面からはみ出し、3D と地図は横に間延びする。iPhone は最も広い端末でも 440pt 程度なので
+/// この値には掛からない（＝iPhone の見た目は変わらない）
+enum Layout {
+  static let contentMaxWidth: CGFloat = 560
+}
