@@ -19,7 +19,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The camera is used to overlay the sun's path on the ridge and find when the sun goes behind the mountains."
           }
         },
@@ -37,7 +37,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Your location is used to register shooting spots and show them on the map."
           }
         },
