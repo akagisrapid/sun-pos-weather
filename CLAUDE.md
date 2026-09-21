@@ -14,6 +14,10 @@ iOS 26 ターゲット、Swift 5.0、Bundle ID: `shuya.SunPosWeather`
 
 天気取得は **WeatherKit** を利用（`SunPosWeather/SunPosWeather.entitlements` で `com.apple.developer.weatherkit` を有効化）。実機・シミュレーターで動かすには Apple Developer アカウントで WeatherKit capability を有効にした署名が必要。APIキーは不要だがサインイン済みの開発環境が前提。
 
+## 応答言語
+
+説明・要約・コミットメッセージ本文は日本語で書くこと。コード・識別子・CLI出力・ログは原文（英語）のままでよい。
+
 ## Build & Test Commands
 
 ```bash
@@ -26,6 +30,8 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 ```
 
 テストを追加したら増分ビルドが変更を拾わないことがあるため、`xcodebuild clean` を挟んでから上記を実行し、追加したテスト名が実行ログに出ているか確認する（`** TEST SUCCEEDED **` は追加したテストが実際に走ったことを意味しない）。CI（`.github/workflows/ios.yml`）も同じ理由で `xcrun simctl list devices available` から iPhone シミュレータの UDID を拾って `-destination platform=iOS Simulator,id=$device` を使っている。
+
+デプロイターゲット（iOS 26）は下げる理由がない限り変更しないこと。UI に見える変更は、ビルド・テストが通ったことだけで完了とせず `run-app` スキルでシミュレータを起動しスクリーンショットで見た目を確認してから完了報告する。
 
 ## 設計方針: スコアを持たない
 
@@ -230,6 +236,9 @@ iPad も対象（`TARGETED_DEVICE_FAMILY = "1,2"`）。画面幅をそのまま�
 - `PBXFileSystemSynchronizedRootGroup` を使用しているため、`SunPosWeather/` 以下にファイルを追加するだけでターゲットに自動取り込みされる（`project.pbxproj` の手動編集不要）
 - SourceKit が「Cannot find type in scope」を出すことがあるが、これはサブディレクトリ間のクロス参照を SourceKit が単独解決できないだけであり、`xcodebuild` ではエラーにならない
 - RealityKit の `Entity` は MainActor 分離。**テストにも `@MainActor` を付けること**。付け忘れるとアサーションではなくテストホストごとクラッシュし、`Failed to launch app ... server died` という原因の分かりにくい失敗になる
+- `RealityView` の `update` クロージャ内で書き込み直後の `@State` を読まないこと。そのフレームでは古い値のままなので、クロージャに渡ってくる値か `.onChange` から駆動する（ジャンル切替 3D モデルが更新されない不具合の原因だった）
+- テキストに `.link` 属性（ハッシュタグ等）が付いていると `.textSelection(.enabled)` は長押しを奪われて効かない。選択・コピーが要る画面は `UIViewRepresentable` で `UITextView` を包むこと
+- 任意データ（稜線値など）に依存する新しいトグル・コントロールはデータが無くても**隠さず非活性表示**にする。隠すと機能が存在すること自体をシミュレータで確認できなくなる
 - 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。保存対象は `SpotConditionCard` がタップ直後に作る未登録の仮 spot（`previewSpot`、`modelContext` 未登録）そのものなので、`InteractiveSimulatorView` で探索した進行方向や取得済みの予報もそのまま引き継がれる。名前は「地点N」、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する。**`previewSpot` は既存インスタンスがあれば必ず再利用する**こと（`previewSpot ?? ShootingSpot(...)`）。`.task(id: preview.id)` は `id` が変わらなくても、詳細画面へ push → pop して `SpotConditionCard` が再表示されるたびに再実行されるため、無条件に作り直すと `InteractiveSimulatorView` で設定した進行方向がそのたびに消える（実機で再現確認済み）
 - **文言は日本語を原文にして `Localizable.xcstrings` に英訳を持つ**（`developmentRegion = ja`、権限文言は `InfoPlist.xcstrings`）。`Text("…")` などのリテラルは自動で対象になるが、**`String` を返すラベル（`LightGeometry` / `SunConditionCalculator` / `SpotGenre` の `label` など）は `String(localized:)` で包むこと** — 包まないと英語環境でも日本語のまま出る。語をつなぐときは部品を連結せず文全体を 1 キーにする（語順が言語で変わる）。日付は `DateFormatter.dateFormat` や `ja_JP` 固定をやめ、`Date.FormatStyle` / `shortMonthSymbols` で端末の言語に従わせる。時刻も `"%02d:%02d"` で組まず `Date.shortTime(in:)` を通す（英語の 12 時間制と混ざると同じ画面に「16:49」と「4:49 PM」が並ぶ）。長さは `Double.lengthText()`（影・高さ、米英はフィート）/ `distanceText()`（視程、米国はマイル）で出し、`" m"` を文字列に埋め込まない。テストは日本語の文言を検証しているので `-testLanguage ja -testRegion JP` 付きで走らせる（CI も同じ）
 - **日付・時刻は地点の現地タイムゾーンで数える**（`ShootingSpot.timeZoneIdentifier` → `spot.timeZone` / `spot.calendar`）。値は `MKReverseGeocodingRequest` で引き（`TimeZoneLookup`）、nil の間は端末のタイムゾーンで代用する。旧地点は一覧の同期・地図での選択・統合画面を開いたときに埋まる。`SolarCalculator.sunTimes` / `goldenHourWindows` / `dayTrack` の `timeZone` にデフォルトは付けていない（端末基準で「その日」を区切ると、時差のある地点で前日の日の入りを拾う）。**新しく日付・時刻を扱うときに `Calendar.current` や `formatted(date:time:)` を直接使わないこと**。一覧（`SpotListView`）は基準日時の壁時計を各地点の現地時刻として読む（同じ瞬間で並べると夕方の地点と深夜の地点を比べることになる）。`RidgeCaptureView` だけは現在地で使う画面なので `.current` のままでよい
@@ -263,3 +272,12 @@ iPad も対象（`TARGETED_DEVICE_FAMILY = "1,2"`）。画面幅をそのまま�
 ### ペルソナ評価エージェント
 
 `.claude/agents/` に写真ジャンル別のペルソナ評価エージェントを置いてある（`railfan-scout` / `landscape-light` / `aviation-spotter` / `astro-nightscape` / `portrait-golden-hour`）。UI や仕様を変えたあと、そのジャンルのユーザーが実際に判断を下せるかを検証させる用途。引数に「修正」を含めなければ評価レポートのみを返す。
+
+## Git ワークフロー
+
+タスク完了時の既定フロー: テストを実行 → 今回のテーマに関係するファイルだけをステージ → conventional commit を書く → push → `gh pr create` して PR URL を返す。作業ツリーに無関係な変更が混ざっている場合は、コミットする前にテーマ別・スタック PR への分割を提案する（1 テーマ 1 コミットを積み重ねる方が、最後にまとめて分割するより安全）。
+
+## サンドボックス環境の制約
+
+- `xcodebuild` / `pod install` / ネットワークアクセスを伴う操作はサンドボックスで失敗することがある（DerivedData 書き込み・TLS 通信）。失敗したら無効化して実行し直す
+- `.git/config` への書き込み（`git remote set-url` など）はサンドボックスでブロックされる。リトライせず、実行すべき正確なコマンドをユーザーに提示するだけに留める
