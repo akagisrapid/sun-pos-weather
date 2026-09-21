@@ -74,10 +74,9 @@ struct InteractiveSimulatorView: View {
   init(spot: ShootingSpot) {
     self.spot = spot
     let now = Date()
-    let cal = Calendar.current
-    let h = cal.component(.hour, from: now)
-    let m = cal.component(.minute, from: now)
-    _selectedHour = State(initialValue: Double(h) + Double(m) / 60.0)
+    // 「いま」は地点の現地時刻で数える（端末が東京でも、ロンドンの地点ならロンドンの現在時刻から始める）
+    let cal = spot.calendar
+    _selectedHour = State(initialValue: cal.hourValue(of: now))
     _selectedYear = State(initialValue: cal.component(.year, from: now))
     _selectedMonth = State(initialValue: cal.component(.month, from: now))
     _selectedDay = State(initialValue: cal.component(.day, from: now))
@@ -103,15 +102,15 @@ struct InteractiveSimulatorView: View {
     var c = DateComponents()
     c.year = selectedYear
     c.month = selectedMonth
-    if let d = Calendar.current.date(from: c) {
-      return Calendar.current.range(of: .day, in: .month, for: d)?.count ?? 31
+    if let d = spot.calendar.date(from: c) {
+      return spot.calendar.range(of: .day, in: .month, for: d)?.count ?? 31
     }
     return 31
   }
 
   private var currentDate: Date {
     let totalMin = Int(selectedHour * 60)
-    return Calendar.current.date(
+    return spot.calendar.date(
       byAdding: .minute, value: totalMin, to: dayStart) ?? dayStart
   }
 
@@ -123,7 +122,7 @@ struct InteractiveSimulatorView: View {
     c.hour = 0
     c.minute = 0
     c.second = 0
-    return Calendar.current.date(from: c) ?? Date()
+    return spot.calendar.date(from: c) ?? Date()
   }
 
   /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める。
@@ -134,6 +133,7 @@ struct InteractiveSimulatorView: View {
     "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))"
       + "-\(spot.forecasts.count)-\(considersRidge)"
       + "-\(spot.sunriseRidgeElevation)-\(spot.sunsetRidgeElevation)"
+      + "-\(spot.timeZone.identifier)"
   }
 
   private var condition: SunCondition {
@@ -208,10 +208,8 @@ struct InteractiveSimulatorView: View {
         sunElevation: condition.sunElevation,
         subjectHeightMeters: spot.genre.subjectHeightMeters)
     else { return nil }
-    let value =
-      shadow.meters < 10
-      ? String(format: "%.1f", shadow.meters) : String(format: "%.0f", shadow.meters)
-    return shadow.isCapped ? "\(value) m 以上" : "\(value) m"
+    let value = shadow.meters.lengthText()
+    return shadow.isCapped ? String(localized: "\(value) 以上") : value
   }
 
   /// 影の先端の座標。地図上に実寸で引くためのもの。
@@ -263,8 +261,11 @@ struct InteractiveSimulatorView: View {
           mapSection
           canvasSection
           yearlyLightLink
+          WeatherAttributionView()
         }
         .padding(.bottom, 10)
+        .frame(maxWidth: Layout.contentMaxWidth)
+        .frame(maxWidth: .infinity)
       }
       .safeAreaInset(edge: .bottom) { playbackBar }
       .navigationBarTitleDisplayMode(.inline)
@@ -277,8 +278,10 @@ struct InteractiveSimulatorView: View {
             Text(spot.name)
               .font(.headline)
             Text(
-              String(
-                format: "%d月%d日  %@", selectedMonth, min(selectedDay, maxDayForMonth), timeString)
+              verbatim:
+                currentDate.formatted(
+                  Date.FormatStyle(timeZone: spot.timeZone).month(.abbreviated).day().hour()
+                    .minute())
             )
             .font(.caption)
             .foregroundStyle(.orange)
@@ -300,6 +303,7 @@ struct InteractiveSimulatorView: View {
         }
       }
       .task(id: dayKey) { recomputeDay() }
+      .task { await resolveTimeZone() }
       .task(id: isPlaying) { await runPlayback() }
       .sheet(
         isPresented: $showEditPanel,
@@ -463,7 +467,7 @@ struct InteractiveSimulatorView: View {
       // 図の中の影は「被写体の何倍か」でしか読めない。実寸で言えると、線路脇の柵や
       // ホームの縁まで影が届くかがその場で分かる。高さは仮定値なので基準も併記する
       if let shadowLengthText, let height = spot.genre.subjectHeightMeters {
-        Text("影の長さ 約\(shadowLengthText)（高さ \(String(format: "%.1f", height)) m 基準）")
+        Text("影の長さ 約\(shadowLengthText)（高さ \(height.lengthText()) 基準）")
           .font(.caption2)
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -630,7 +634,7 @@ struct InteractiveSimulatorView: View {
     VStack(spacing: 8) {
       HStack(spacing: 2) {
         Picker("月", selection: $selectedMonth) {
-          ForEach(1...12, id: \.self) { m in Text("\(m)月").tag(m) }
+          ForEach(1...12, id: \.self) { m in Text(spot.calendar.shortMonthSymbols[m - 1]).tag(m) }
         }
         .pickerStyle(.menu)
         Picker("日", selection: $selectedDay) {
@@ -642,7 +646,7 @@ struct InteractiveSimulatorView: View {
 
         if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
           Label(
-            "\(sunrise.formatted(date: .omitted, time: .shortened)) / \(sunset.formatted(date: .omitted, time: .shortened))",
+            "\(sunrise.shortTime(in: spot.timeZone)) / \(sunset.shortTime(in: spot.timeZone))",
             systemImage: "sunrise"
           )
           .font(.caption)
@@ -659,7 +663,7 @@ struct InteractiveSimulatorView: View {
       // 選んでいる時刻を含む時間帯だけを、帯と同じ色で言葉にする
       if let window = currentIncidenceWindow {
         Text(
-          "\(window.group.label)  \(window.interval.start.formatted(date: .omitted, time: .shortened)) – \(window.interval.end.formatted(date: .omitted, time: .shortened))"
+          "\(window.group.label)  \(window.interval.start.shortTime(in: spot.timeZone)) – \(window.interval.end.shortTime(in: spot.timeZone))"
         )
         .font(.caption.bold())
         .foregroundStyle(window.group.color)
@@ -669,6 +673,7 @@ struct InteractiveSimulatorView: View {
       DailyCloudChart(
         conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
         goldenHourWindows: goldenHourWindows, incidenceWindows: incidenceWindows,
+        calendar: spot.calendar,
         // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
         onScrub: { isPlaying = false }
       )
@@ -682,21 +687,36 @@ struct InteractiveSimulatorView: View {
             .foregroundStyle(.orange)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isPlaying ? "自動再生を止める" : "1日の光の変化を再生")
+        .accessibilityLabel(isPlaying ? Text("自動再生を止める") : Text("1日の光の変化を再生"))
 
         Slider(value: $selectedHour, in: 0.0...23.75, step: 0.25) { editing in
           if editing { isPlaying = false }
         }
         .tint(.orange)
 
-        Text(timeString)
-          .font(.system(.body, design: .monospaced))
-          .foregroundStyle(.orange)
-          .frame(width: 56, alignment: .trailing)
+        // 12 時間制では「9:45 AM」と「10:45 PM」で幅が変わり、再生中にスライダーが伸び縮みする。
+        // 最も長くなる時刻で幅を確保しておく
+        ZStack(alignment: .trailing) {
+          Text(widestTimeString).hidden()
+          Text(timeString)
+        }
+        .font(.system(.body, design: .monospaced))
+        .foregroundStyle(.orange)
+        .lineLimit(1)
+      }
+      // 端末と時差のある地点では、時刻が現地のものであることを明示する
+      if let note = spot.timeZone.localTimeNote(at: currentDate) {
+        Text(note)
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
     .padding(.horizontal)
     .padding(.vertical, 10)
+    // iPad では中身だけを 1 カラム幅に絞る。背景は画面の端まで伸ばす（途中で切れた帯に見えるため）
+    .frame(maxWidth: Layout.contentMaxWidth)
+    .frame(maxWidth: .infinity)
     .background(.regularMaterial)
   }
 
@@ -714,11 +734,32 @@ struct InteractiveSimulatorView: View {
     }
   }
 
+  private var widestTimeString: String {
+    let widest = spot.calendar.date(bySettingHour: 22, minute: 45, second: 0, of: dayStart)
+    return (widest ?? dayStart).shortTime(in: spot.timeZone)
+  }
+
+  // MARK: - タイムゾーン
+
+  /// タイムゾーン未取得の地点（旧バージョンで登録した地点など）は、開いた時点で引く。
+  /// 引けたら「いま」を現地時刻で選び直す。端末の時刻のまま残すと、時差のぶん違う時刻を見せてしまう
+  private func resolveTimeZone() async {
+    guard spot.timeZoneIdentifier == nil else { return }
+    await spot.resolveTimeZoneIfNeeded()
+    guard spot.timeZoneIdentifier != nil else { return }
+    let now = Date()
+    let cal = spot.calendar
+    selectedYear = cal.component(.year, from: now)
+    selectedMonth = cal.component(.month, from: now)
+    selectedDay = cal.component(.day, from: now)
+    selectedHour = cal.hourValue(of: now)
+  }
+
   // MARK: - 日別の再計算
 
   private func recomputeDay() {
     let start = dayStart
-    let cal = Calendar.current
+    let cal = spot.calendar
     dailyConditions = (0..<96).compactMap { index in
       guard let time = cal.date(byAdding: .minute, value: index * 15, to: start) else { return nil }
       return SunConditionCalculator.condition(
@@ -730,18 +771,19 @@ struct InteractiveSimulatorView: View {
     // 「その時刻には太陽が出ているはず」なのに直射光の絵だけ無い、という食い違いになる
     sunTimes = SolarCalculator.sunTimes(
       latitude: spot.latitude, longitude: spot.longitude, date: start,
+      timeZone: spot.timeZone,
       sunriseRidge: considersRidge ? spot.sunriseRidgeElevation : 0,
       sunsetRidge: considersRidge ? spot.sunsetRidgeElevation : 0)
     goldenHourWindows = SolarCalculator.goldenHourWindows(
-      latitude: spot.latitude, longitude: spot.longitude, date: start)
+      latitude: spot.latitude, longitude: spot.longitude, date: start, timeZone: spot.timeZone)
   }
 
   // MARK: - Helpers
 
+  /// 時刻は端末の 12/24 時間制に従う。チャートの帯（「4:00 PM – 7:15 PM」）と同じ表記にしないと、
+  /// 同じ画面に「16:49」と「4:49 PM」が並ぶ
   private var timeString: String {
-    let h = Int(selectedHour)
-    let m = Int((selectedHour - Double(h)) * 60)
-    return String(format: "%02d:%02d", h, m)
+    currentDate.shortTime(in: spot.timeZone)
   }
 }
 

@@ -55,7 +55,7 @@ struct RidgeEstimateButton: View {
         latitude: latitude, longitude: longitude)
       onEstimate(estimate)
     } catch {
-      errorMessage = "地形データを取得できませんでした（電波状況を確認して再試行してください）"
+      errorMessage = String(localized: "地形データを取得できませんでした（電波状況を確認して再試行してください）")
     }
   }
 }

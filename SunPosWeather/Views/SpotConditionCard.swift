@@ -9,6 +9,8 @@ struct SpotConditionCard: View {
   let preview: MapPreview
   @Binding var day: Date
   @Binding var hour: Double
+  /// 地点の現地タイムゾーン。`day` と `hour` はこのタイムゾーンでの日付・時刻
+  let timeZone: TimeZone
   /// 未登録座標のプレビューをそのまま地点として登録する。previewSpot をそのまま渡すため、
   /// シミュレーターで探索した進行方向（`subjectAzimuth`）や取得済みの予報もそのまま引き継がれる
   let onSave: (ShootingSpot) -> Void
@@ -28,8 +30,10 @@ struct SpotConditionCard: View {
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
 
+  private var calendar: Calendar { .current(in: timeZone) }
+
   private var dateTime: Date {
-    let cal = Calendar.current
+    let cal = calendar
     var comps = cal.dateComponents([.year, .month, .day], from: day)
     let totalMinutes = Int((hour * 60).rounded())
     comps.hour = totalMinutes / 60
@@ -55,19 +59,11 @@ struct SpotConditionCard: View {
     }
   }
 
-  private var timeString: String {
-    let h = Int(hour)
-    let m = Int((hour - Double(h)) * 60)
-    return String(format: "%02d:%02d", h, m)
-  }
-
-  /// 年を含めない「7月23日(木)」形式の日付ラベル。
+  /// 年を含めない「7月23日(木)」形式の日付ラベル（並びは言語に従う）。
   /// 撮影地点の天気予報は当日から7日先までしか扱わないため、年をまたぐ選択自体が発生しない前提
   private var dayLabel: String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "ja_JP")
-    formatter.dateFormat = "M月d日(E)"
-    return formatter.string(from: day)
+    day.formatted(
+      Date.FormatStyle(timeZone: timeZone).month(.abbreviated).day().weekday(.abbreviated))
   }
 
   /// 週間予報の日別要約。地点を探している段階では「今週どの日に行けるか」が先に来る。
@@ -76,10 +72,12 @@ struct SpotConditionCard: View {
     switch preview {
     case .spot(let spot):
       return WeeklyForecastDigest.summaries(
-        from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude)
+        from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude,
+        calendar: calendar)
     case .coordinate(let coord):
       return WeeklyForecastDigest.summaries(
-        from: previewForecasts, latitude: coord.latitude, longitude: coord.longitude)
+        from: previewForecasts, latitude: coord.latitude, longitude: coord.longitude,
+        calendar: calendar)
     }
   }
 
@@ -103,7 +101,7 @@ struct SpotConditionCard: View {
       header
 
       if !weeklySummaries.isEmpty {
-        WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day)
+        WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
       }
 
       HStack {
@@ -112,11 +110,13 @@ struct SpotConditionCard: View {
         } label: {
           Label(dayLabel, systemImage: "calendar")
             .font(.subheadline)
+            .lineLimit(1)
         }
+        .layoutPriority(1)
         .popover(isPresented: $showDatePicker) {
           DatePicker("日付", selection: $day, displayedComponents: .date)
             .datePickerStyle(.graphical)
-            .environment(\.locale, Locale(identifier: "ja_JP"))
+            .environment(\.timeZone, timeZone)
             .frame(minWidth: 320, minHeight: 360)
             .padding()
             .presentationCompactAdaptation(.popover)
@@ -124,14 +124,25 @@ struct SpotConditionCard: View {
         Spacer()
         // 予報がいつ時点のものかは、雲量の数字と同じ場所で見えないと意味がない
         ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
-        Text(timeString)
-          .font(.system(.body, design: .monospaced))
-          .foregroundStyle(.orange)
+        // 時差の表示は時刻の補足なので、横に並べず時刻の下に置く（英語では 1 行に収まらない）
+        VStack(alignment: .trailing, spacing: 0) {
+          Text(dateTime.shortTime(in: timeZone))
+            .font(.system(.body, design: .monospaced))
+            .foregroundStyle(.orange)
+          if let note = timeZone.localTimeNote(at: dateTime) {
+            Text(note)
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+          }
+        }
+        .lineLimit(1)
+        .layoutPriority(1)
       }
       Slider(value: $hour, in: 0.0...23.75, step: 0.25)
         .tint(.orange)
 
       SunConditionSummaryBar(condition: condition)
+      WeatherAttributionView()
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
@@ -164,7 +175,9 @@ struct SpotConditionCard: View {
         // 消えてしまう（.task(id:) はビューの再表示のたびに再実行されうる）
         let spot =
           previewSpot
-          ?? ShootingSpot(name: "地点プレビュー", latitude: coord.latitude, longitude: coord.longitude)
+          ?? ShootingSpot(
+            name: String(localized: "地点プレビュー"), latitude: coord.latitude, longitude: coord.longitude
+          )
         previewSpot = spot
         isLoading = true
         let result = try? await WeatherService.previewForecast(

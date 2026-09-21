@@ -121,6 +121,21 @@ NOAA のアルゴリズムは仰角の誤差が概ね ±0.01° 程度。写真�
 
 **白夜・極夜では `nil` を返す。** 一日中しきい値を跨がない場合、該当する方（日の出 / 日の入り）が検出されない。`SunTimes` の両プロパティが Optional なのはこのため。
 
+**しきい値は稜線の仰角で差し替えられる。**
+
+```swift
+static func sunTimes(
+  latitude:longitude:date:
+  sunriseRidge: Double = 0, sunsetRidge: Double = 0
+) -> SunTimes
+
+private static func threshold(ridgeElevation: Double) -> Double {
+  ridgeElevation > 0 ? ridgeElevation : sunriseSunsetElevation   // sunriseSunsetElevation = -0.833
+}
+```
+
+`sunriseRidge` / `sunsetRidge` に地形の稜線仰角（度）を渡すと、二分法が探す交差点そのものが `-0.833°` から「稜線の高さ」に変わる。**0（既定値）は「遮蔽なし」で従来の幾何学的地平線に落ちる**ので、地形を考慮しない既存の呼び出しはそのまま動く。日の出側・日の入り側を別の引数にしてあるのは、太陽が子午線のどちら側にあるかで隠す山が変わる（西に山・東は開けた谷、という地点がありふれている）ため。稜線の高さそのものの求め方は §9 を参照。
+
 ### ゴールデンアワー（`goldenHourWindows`）
 
 同じ 10 分刻みの走査で、仰角が指定した範囲に入っている連続区間を `DateInterval` の配列として返す。
@@ -216,12 +231,15 @@ static func shadowLengthRatio(sunElevation: Double, maxRatio: Double = 6) -> Dou
 **光の強さに関わるすべての表現が、この一つの関数を通る。**
 
 ```swift
-static func directSunFraction(cloudCover: Int?) -> Double {
+static func directSunFraction(cloudCover: Int?, isOccludedByRidge: Bool = false) -> Double {
+  guard !isOccludedByRidge else { return 0 }
   guard let cloudCover else { return 1 }
   let ratio = Double(min(100, max(0, cloudCover))) / 100
   return max(0.08, 1 - ratio * 0.92)
 }
 ```
+
+`isOccludedByRidge`（§3.7）が true なら雲量計算より先に 0 を返す。稜線に隠れているときは雲が無くても直射光が無いため。
 
 雲量 0% で 1.0、100% で 0.08。線形に落として下限で止める。100% でも 0 にしないのは、完全な曇天でも天空光として光は届くため。
 
@@ -238,7 +256,8 @@ static func directSunFraction(cloudCover: Int?) -> Double {
 ### 3.5 影の出方の分類
 
 ```swift
-static func shadowSharpness(cloudCover: Int?) -> ShadowSharpness {
+static func shadowSharpness(cloudCover: Int?, isOccludedByRidge: Bool = false) -> ShadowSharpness {
+  guard !isOccludedByRidge else { return .absent }
   guard cloudCover != nil else { return .unknown }
   switch directSunFraction(cloudCover: cloudCover) {
   case 0.6...: return .crisp     // 雲量 43% 以下
@@ -270,6 +289,50 @@ static func clarity(visibilityMeters: Double?) -> Clarity {
 **雲は光の*強さ*を、視程は光の*届く距離*を決める。** 別々の変数なので `ShadowSharpness` には混ぜていない。快晴でも遠景が白く霞む日がある。
 
 説明文が視程に言及するのは実際に遠景が失われる `haze` / `fog` のときだけ。抜けている日に毎回「遠景まで抜ける」と書いても情報にならず、霞んだ日の一言が埋もれる。
+
+### 3.7 稜線による遮蔽
+
+太陽が地平線上にあっても、周囲の山（稜線）に隠れて直射光が届かない時間帯がある。`sunTimes`（§2）は日の出・日の入りの**瞬間**にこの判定を使うが、`isOccludedByRidge` は同じ2値（東側・西側それぞれ1つの稜線仰角）を**一日の任意の時刻**へ広げたもの。
+
+```swift
+static func isOccludedByRidge(
+  sunAzimuth: Double, sunElevation: Double, sunriseRidge: Double, sunsetRidge: Double
+) -> Bool {
+  let ridge = sunAzimuth < 180 ? sunriseRidge : sunsetRidge
+  return ridge > 0 && sunElevation < ridge
+}
+```
+
+**太陽の方位が真南（180°）より東か西かで、比較する稜線を切り替える。** 東半分にいる間（午前寄り）は日の出側の稜線、西半分（午後寄り）は日の入り側の稜線と比較する — `sunTimes` が日の出・日の入りそれぞれで別の `ridge` 引数を取るのと同じ考え方。仰角が稜線の高さを下回っていれば遮蔽されている。
+
+これは `Illumination` の3番目の区分になる。
+
+```swift
+enum Illumination {
+  case sunlit(Incidence)      // 太陽が地平線上・稜線より高い
+  case belowHorizon           // 太陽が地平線下
+  case occludedByRidge        // 太陽は地平線上だが稜線より低い（新設）
+  case cameraUnset
+}
+
+static func illumination(
+  cameraAzimuth: Double?, sunAzimuth: Double, sunElevation: Double,
+  isOccludedByRidge: Bool = false
+) -> Illumination {
+  guard sunElevation > 0 else { return .belowHorizon }   // 地平線下の判定を先に
+  guard !isOccludedByRidge else { return .occludedByRidge }
+  guard let cameraAzimuth else { return .cameraUnset }
+  return .sunlit(incidence(cameraAzimuth: cameraAzimuth, sunAzimuth: sunAzimuth))
+}
+```
+
+**地平線下の判定を稜線判定より先に置く。** 太陽が出ていないことは、稜線の値やカメラ向きを知らなくても言えるため。
+
+`occludedByRidge` は `belowHorizon` と同じく「影の話ができない」が、太陽の方位そのものは意味を持つ（あと何分で稜線に沈むか、といった話ができる）点で区別してある。
+
+**この1つの判定関数に、光の強さに関わる表現をすべて通す**（§3.4 の `directSunFraction`、§3.5 の `shadowSharpness`、§6.1 の `sunlightComponent`、`SunConditionCalculator.incidenceWindows`）。雲量のときと同じ理由で、表現ごとに稜線判定を持たせると「俯瞰図では影が出るのに3Dでは出ない」といった食い違いが起きる。
+
+**方位ごとに遮蔽の高さが変わる地点（特定方位だけを隠すビルなど）は表現できない。** 東半分・西半分をそれぞれ一律の仰角として扱う、山向けの粗い近似のまま。手前の尾根に一度隠れてまた出る（日照が複数区間に分かれる）地点にも対応していない — スカラー2個の設計では区間が1つしか作れない。
 
 ---
 
@@ -559,6 +622,71 @@ return base.map { blend($0, toward: average, amount: flattening) }
 
 ---
 
+## 9. 稜線標高の自動推定（`TerrainElevationService`）
+
+§3.7 の `sunriseRidge` / `sunsetRidge` を手動で見た目測する代わりに、公開の地形標高 API から自動推定する。Apple のフレームワークには任意地点の標高を取る API が無いため、Open Topo Data（SRTM90m、API キー不要）を使う。サードパーティの無料公開インスタンスなので不安定・低速なことがあり、**失敗しても呼び出し側の既存値は変えない**。
+
+### 9.1 サンプリング
+
+太陽が実際に昇り沈みする方位は季節で振れる（東京で夏至 60° 付近〜冬至 120° 付近）ため、正東・正西それぞれを中心に ±20° の3方位 × 5距離をサンプルする。
+
+```swift
+private static let sampleDistancesMeters: [Double] = [1_000, 3_000, 8_000, 20_000, 40_000]
+private static let sunriseAzimuths: [Double] = [70, 90, 110]
+private static let sunsetAzimuths: [Double] = [250, 270, 290]
+```
+
+方位と距離から緯度経度を求めるのに大円航法の公式（Extensions.swift の `offset(bearing:meters:)`）を使う。
+
+```swift
+func offset(bearing degrees: Double, meters: Double) -> CLLocationCoordinate2D {
+  let R = 6_371_000.0                       // 地球の平均半径
+  let d = meters / R                        // 角距離（ラジアン）
+  let lat2 = asin(sin(lat1) * cos(d) + cos(lat1) * sin(d) * cos(bearing))
+  let lon2 = lon1 + atan2(sin(bearing) * sin(d) * cos(lat1), cos(d) - sin(lat1) * sin(lat2))
+  ...
+}
+```
+
+3方位 × 5距離 = 15点に地点そのもの（標高の基準点）を加えた 16 点を、Open Topo Data の一括問い合わせ（`locations=lat,lng|lat,lng|...`、1リクエストで最大100点まで対応）で1回のリクエストにまとめる。応答順は要求順と一致する前提で、件数が合わなければ `ElevationError.invalidResponse`。
+
+### 9.2 遮蔽角の計算
+
+地点からサンプル点を見上げる角度を三角関数で求め、その側で最大のものを「稜線」とする。
+
+```swift
+static func maxBlockingAngle(originElevation: Double, sampleElevations: [Double?]) -> Double {
+  var maxAngle = 0.0
+  for (index, elevation) in sampleElevations.enumerated() {
+    guard let elevation else { continue }               // 標高が取れなかった点は除外
+    let distance = sampleDistancesMeters[index % sampleDistancesMeters.count]
+    let angle = atan2(elevation - originElevation, distance) * 180 / .pi
+    maxAngle = max(maxAngle, angle)
+  }
+  return max(0, maxAngle)                                 // 谷（負の角度）は「遮蔽なし」に丸める
+}
+```
+
+`atan2(標高差, 水平距離)` は「その点を見上げる仰角」そのもの。地球の曲率・大気差は補正していない（対象距離が最大 40km で、稜線判定に必要な精度に対しては誤差が無視できる）。
+
+**近い低い丘が遠い高い山に勝つことがある。** 見かけの仰角は標高差だけでなく距離にも依存するため、`maxBlockingAngle` は5距離すべてを見て最大値を採る（1点だけでは近くの丘に隠れた奥の山を見落とす／逆に近くの丘を見逃す）。
+
+**負の角度（サンプル点が地点より低い）は 0 に丸める。** 谷に向かってサンプルしても「マイナスの遮蔽」という概念は無く、遮蔽が無いことと同じ扱いでよい。
+
+### 9.3 失敗モード
+
+- **標高 API 自体の不達・応答不整合** → `ElevationError.invalidResponse`。既存の稜線値は変更されない
+- **地点そのものの標高が取れない**（SRTM は南北緯60度付近より極寄りを未収録）→ 基準点が無いと角度を計算できないため `invalidResponse`
+- **一部のサンプル点だけ標高が取れない** → その点だけ除外して残りで計算を続ける（`missingElevationSamplesAreSkipped`）。全点が欠測なら遮蔽なし（0°）を返す
+
+### 9.4 精度の限界
+
+- `ShootingSpot` が東側・西側それぞれ1つの仰角しか持たない設計に合わせた**粗い推定**であり、精密な地形プロファイルではない
+- 3方位・5距離という格子の外にある鋭い尾根や、木立・建物のような SRTM の解像度（約90m）以下の遮蔽物は拾えない
+- 推定値は既存の手動スライダーへそのまま流し込むだけで、別枠の「確定値」にはしない（`RidgeEstimateButton`）。現地で見た印象と違えば上書きできる
+
+---
+
 ## 検証で固定してあること
 
 数値や座標系の誤りは目で見て気付けないものが多いため、テストで固定してある。
@@ -572,6 +700,10 @@ return base.map { blend($0, toward: average, amount: flattening) }
 | `sharpnessBoundariesMatchDirectSunFraction` | 影の分類と減衰式が同じ数値で動くこと |
 | `shadowAtFortyFiveDegreesEqualsSubjectHeight` | 影長比 = 1/tan の幾何 |
 | `summerSolsticeHasLongDaylight` / `winterSolsticeHasShortDaylight` | 太陽位置計算の妥当性（夏至と冬至の日長） |
+| `occludedByRidgeHasNoDirectLight` / `occludedByRidgeIsDistinctFromBelowHorizon` | 稜線遮蔽が `belowHorizon` と別区分で、直射光が無いこと |
+| `lowSunIsOccludedByRidgeOnItsOwnSide` / `sunAboveRidgeCrestIsNotOccluded` / `zeroRidgeElevationMeansNoOcclusion` | `isOccludedByRidge` の境界条件（東西の切り替え、0 は遮蔽なし） |
+| `closerLowerHillCanBeatFartherTallerMountain` / `lowerTerrainDoesNotProduceNegativeAngle` | `TerrainElevationService.maxBlockingAngle` の幾何（近い丘と遠い山、谷の丸め） |
+| `missingElevationSamplesAreSkipped` / `allMissingElevationSamplesYieldNoOcclusion` | 標高 API の欠測点の扱い |
 
 雲量による見え方の違いは実機では確かめにくい（その日の予報に曇天の時刻が無ければ晴れの絵しか出ない）。`SimulatorCanvas.swift` 末尾の `#Preview「雲量による見え方の違い」` に 0 / 40 / 70 / 100 / 予報なし を並べてあるので、描画を変えたらそこで確認する。
 
@@ -582,6 +714,6 @@ return base.map { blend($0, toward: average, amount: flattening) }
 ## 実装していないこと
 
 - **大気差の補正** — 太陽位置そのものには入れていない。日の出・日の入りのしきい値 `-0.833°` としてのみ考慮している
-- **地形の遮蔽** — 山影・稜線は一切考慮していない。日の出・日の入りは幾何学的地平線基準なので、谷間の撮影地では実際の日照時間と食い違う
+- **方位別の地形プロファイル** — 稜線遮蔽（§3.7・§9）は東側・西側それぞれ1つの仰角しか持たない粗い近似。特定方位だけを隠すビル1棟のような遮蔽や、手前の尾根に一度隠れてまた出る（日照が複数区間に分かれる）地点は表現できない
 - **月・月齢** — 一切計算していない。太陽が地平線下にあるときも、図が示しているのは「太陽の方位」であって月ではない。誤読を避けるためアイコンは `sun.horizon` 系で統一してある
 - **焦点距離** — 俯瞰図の画角の扇は左右 20° 固定、3D のカメラは `fieldOfViewInDegrees = 50`（約 43mm 相当）で固定。焦点距離連動はロードマップ D-2 後半として未着手

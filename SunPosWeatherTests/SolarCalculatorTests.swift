@@ -6,12 +6,13 @@ import Testing
 struct SolarCalculatorTests {
   private let tokyoLatitude = 35.6812
   private let tokyoLongitude = 139.7671
+  private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
 
   @Test func summerSolsticeHasLongDaylight() {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 6, day: 21)
       let times = SolarCalculator.sunTimes(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
 
       guard let sunrise = times.sunrise, let sunset = times.sunset else {
         Issue.record("この緯度では夏至に日の出・日の入りが両方存在するはず")
@@ -27,7 +28,7 @@ struct SolarCalculatorTests {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 12, day: 21)
       let times = SolarCalculator.sunTimes(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
 
       guard let sunrise = times.sunrise, let sunset = times.sunset else {
         Issue.record("この緯度では冬至に日の出・日の入りが両方存在するはず")
@@ -43,7 +44,7 @@ struct SolarCalculatorTests {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 3, day: 20)
       let times = SolarCalculator.sunTimes(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
       guard let sunrise = times.sunrise else {
         Issue.record("春分には日の出が存在するはず")
         return
@@ -65,9 +66,9 @@ struct SolarCalculatorTests {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 6, day: 21)
       let times = SolarCalculator.sunTimes(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
       let windows = SolarCalculator.goldenHourWindows(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
 
       guard let sunrise = times.sunrise, let sunset = times.sunset else {
         Issue.record("この緯度では夏至に日の出・日の入りが両方存在するはず")
@@ -87,9 +88,9 @@ struct SolarCalculatorTests {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 3, day: 21)
       let flat = SolarCalculator.sunTimes(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
       let westRidge = SolarCalculator.sunTimes(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, sunsetRidge: 10)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo, sunsetRidge: 10)
 
       guard let flatRise = flat.sunrise, let flatSet = flat.sunset,
         let ridgeRise = westRidge.sunrise, let ridgeSet = westRidge.sunset
@@ -125,13 +126,36 @@ struct SolarCalculatorTests {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 3, day: 21)
       let track = SolarCalculator.dayTrack(
-        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date)
+        latitude: tokyoLatitude, longitude: tokyoLongitude, date: date, timeZone: tokyo)
 
       #expect(!track.isEmpty)
       #expect(zip(track, track.dropFirst()).allSatisfy { $0.time < $1.time })
       #expect(track.allSatisfy { $0.elevation >= -2 })
       // 春分の東京は昼が約12時間。5分刻みで -2° 以上を拾うので 145 点前後になる
       #expect(abs(track.count - 148) < 12)
+    }
+  }
+
+  /// 日の区切りは端末ではなく地点のタイムゾーンで決まる。端末が東京のままロンドンの夏至を
+  /// 引いても、日の出は現地 4 時台・日の入りは同じ日の 21 時台になる（端末基準で区切ると
+  /// 東京の 0 時＝ロンドンの前日 16 時から数えるので、前日の日の入りを拾ってしまう）
+  @Test func sunTimesFollowTheSpotTimeZoneNotTheDevice() {
+    withJSTDefault {
+      let london = TimeZone(identifier: "Europe/London")!
+      var cal = Calendar(identifier: .gregorian)
+      cal.timeZone = london
+      let date = cal.date(from: DateComponents(year: 2026, month: 6, day: 21, hour: 12))!
+      let times = SolarCalculator.sunTimes(
+        latitude: 51.5074, longitude: -0.1278, date: date, timeZone: london)
+
+      guard let sunrise = times.sunrise, let sunset = times.sunset else {
+        Issue.record("ロンドンの夏至には日の出・日の入りが両方存在するはず")
+        return
+      }
+      #expect(sunrise < sunset)
+      #expect(cal.component(.hour, from: sunrise) == 4)
+      #expect(cal.component(.hour, from: sunset) == 21)
+      #expect(cal.isDate(sunrise, inSameDayAs: date))
     }
   }
 

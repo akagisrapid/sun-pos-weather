@@ -14,9 +14,9 @@ struct WeeklyForecastStrip: View {
   let summaries: [DailyForecastSummary]
   @Binding var selectedDay: Date
   /// チップをタップしたときに呼ばれる。日付変更に伴う付随処理（再取得など）がある画面用
+  /// 「今日」「明日」と日の区切りを数えるカレンダー。地点の現地タイムゾーンのもの
+  let calendar: Calendar
   var onSelect: ((Date) -> Void)?
-
-  private let calendar = Calendar.current
 
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
@@ -42,6 +42,9 @@ struct WeeklyForecastStrip: View {
         Text(dayLabel(for: summary.day))
           .font(.caption2.weight(isSelected ? .bold : .regular))
           .foregroundStyle(isSelected ? Color.orange : .secondary)
+          // チップ幅は固定なので、長い言語（「Tomorrow」）は折り返さず縮めて 1 行に収める
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
 
         Image(systemName: SunConditionCalculator.cloudIcon(summary.daytimeCloudCover))
           .font(.system(size: 15))
@@ -82,13 +85,12 @@ struct WeeklyForecastStrip: View {
     let today = calendar.startOfDay(for: Date())
     let diff = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: day)).day
     switch diff {
-    case 0: return "今日"
-    case 1: return "明日"
+    case 0: return String(localized: "今日")
+    case 1: return String(localized: "明日")
     default:
-      let formatter = DateFormatter()
-      formatter.locale = Locale(identifier: "ja_JP")
-      formatter.dateFormat = "M/d(E)"
-      return formatter.string(from: day)
+      return day.formatted(
+        Date.FormatStyle(timeZone: calendar.timeZone).month(.defaultDigits).day()
+          .weekday(.abbreviated))
     }
   }
 }
@@ -112,7 +114,7 @@ struct WeeklyForecastStrip: View {
     }
 
     var body: some View {
-      WeeklyForecastStrip(summaries: summaries, selectedDay: $day)
+      WeeklyForecastStrip(summaries: summaries, selectedDay: $day, calendar: .current)
         .padding()
     }
   }

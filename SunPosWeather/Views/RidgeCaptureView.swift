@@ -57,7 +57,8 @@ struct RidgeCaptureView: View {
         coordinate = location.coordinate
         track = SolarCalculator.dayTrack(
           latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
-          date: Date())
+          // 現在地で使う画面なので、端末のタイムゾーンがそのまま現地
+          date: Date(), timeZone: .current)
         return
       }
     } catch {}
@@ -77,7 +78,7 @@ struct RidgeCaptureView: View {
         Button {
           calibrating.toggle()
         } label: {
-          Label(calibrating ? "補正中" : "太陽で補正", systemImage: "sun.max")
+          Label(calibrating ? String(localized: "補正中") : String(localized: "太陽で補正"), systemImage: "sun.max")
             .font(.subheadline)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -95,16 +96,18 @@ struct RidgeCaptureView: View {
   /// 時刻は軌道上にプロットするので、ここでは繰り返さない。
   /// 度数だけ出すのは、地点に残したいときに編集パネルのスライダーへ手で写せるようにするため
   private var statusText: String {
-    if locationFailed { return "現在地を取得できませんでした" }
-    guard coordinate != nil else { return "現在地を取得しています…" }
+    if locationFailed { return String(localized: "現在地を取得できませんでした") }
+    guard coordinate != nil else { return String(localized: "現在地を取得しています…") }
     if calibrating {
-      return "画面の中の太陽をタップしてください（コンパスの誤差を吸収します）"
+      return String(localized: "画面の中の太陽をタップしてください（コンパスの誤差を吸収します）")
     }
     guard let marked = markedIndex else {
-      return "軌道が稜線と交わるところをタップしてください"
+      return String(localized: "軌道が稜線と交わるところをタップしてください")
     }
-    let side = isSunriseSide(marked) ? "日の出" : "日の入り"
-    return "稜線 \(String(format: "%.0f", max(0, track[marked].elevation)))° ・ \(side)側"
+    let degrees = Int(max(0, track[marked].elevation).rounded())
+    return isSunriseSide(marked)
+      ? String(localized: "稜線 \(degrees)° ・ 日の出側")
+      : String(localized: "稜線 \(degrees)° ・ 日の入り側")
   }
 
   private func handleTap(azimuth: Double, elevation: Double) {
@@ -149,7 +152,7 @@ struct RidgeCaptureView: View {
     let sunrise = isSunriseSide(index)
     let times = SolarCalculator.sunTimes(
       latitude: coordinate.latitude, longitude: coordinate.longitude, date: point.time,
-      sunriseRidge: sunrise ? ridge : 0, sunsetRidge: sunrise ? 0 : ridge)
+      timeZone: .current, sunriseRidge: sunrise ? ridge : 0, sunsetRidge: sunrise ? 0 : ridge)
     guard let time = sunrise ? times.sunrise : times.sunset else { return nil }
     return time.formatted(date: .omitted, time: .shortened)
   }

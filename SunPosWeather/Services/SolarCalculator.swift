@@ -93,7 +93,9 @@ enum SolarCalculator {
     ridgeElevation > 0 ? ridgeElevation : sunriseSunsetElevation
   }
 
-  /// 指定日（カレンダー日、ローカルタイムゾーン基準）の日の出・日の入り時刻。
+  /// 指定日（`timeZone` で数えたカレンダー日）の日の出・日の入り時刻。
+  /// タイムゾーンは**撮影地点の現地**を渡すこと。端末のタイムゾーンで区切ると、時差のある地点では
+  /// 「その日」が前日の日の入りを含む 24 時間にずれる
   /// 既存の position() を 10 分刻みでスキャンし、しきい値を跨ぐ区間を二分法で詰める。
   /// 白夜・極夜など一日中跨がない場合は該当する方が nil になる。
   ///
@@ -102,9 +104,9 @@ enum SolarCalculator {
   /// 日の入りの嘘を日の出の嘘に付け替えるだけになる
   static func sunTimes(
     latitude: Double, longitude: Double, date: Date,
-    sunriseRidge: Double = 0, sunsetRidge: Double = 0
+    timeZone: TimeZone, sunriseRidge: Double = 0, sunsetRidge: Double = 0
   ) -> SunTimes {
-    let calendar = Calendar.current
+    let calendar = Calendar.current(in: timeZone)
     let dayStart = calendar.startOfDay(for: date)
     let stepMinutes = 10
     let totalSteps = 24 * 60 / stepMinutes
@@ -146,10 +148,10 @@ enum SolarCalculator {
   /// 指定日のうち太陽仰角が 0〜20°（ゴールデンタイム）にある連続区間。
   /// sunTimes と同じ 10 分刻みサンプリングで検出するため、境界は分単位の精度
   static func goldenHourWindows(
-    latitude: Double, longitude: Double, date: Date,
+    latitude: Double, longitude: Double, date: Date, timeZone: TimeZone,
     minElevation: Double = 0, maxElevation: Double = 20
   ) -> [DateInterval] {
-    let calendar = Calendar.current
+    let calendar = Calendar.current(in: timeZone)
     let dayStart = calendar.startOfDay(for: date)
     let stepMinutes = 10
     let totalSteps = 24 * 60 / stepMinutes
@@ -185,9 +187,11 @@ enum SolarCalculator {
   ///
   /// 地平線のわずかに下（-2°）まで含めるのは、稜線が地平線より低く見える地点
   /// （海や谷を見下ろす撮影地）でも軌道と稜線の交点を取れるようにするため
-  static func dayTrack(latitude: Double, longitude: Double, date: Date) -> [SunTrackPoint] {
+  static func dayTrack(
+    latitude: Double, longitude: Double, date: Date, timeZone: TimeZone
+  ) -> [SunTrackPoint] {
     let minElevation = -2.0
-    let calendar = Calendar.current
+    let calendar = Calendar.current(in: timeZone)
     let dayStart = calendar.startOfDay(for: date)
     return stride(from: 0, through: 24 * 60, by: 5).compactMap { minutes in
       guard let t = calendar.date(byAdding: .minute, value: minutes, to: dayStart) else {

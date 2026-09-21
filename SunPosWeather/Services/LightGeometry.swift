@@ -24,14 +24,14 @@ enum LightGeometry {
 
     var label: String {
       switch self {
-      case .front: return "順光"
-      case .frontLeft: return "左からの半順光"
-      case .frontRight: return "右からの半順光"
-      case .sideLeft: return "左からのサイド光"
-      case .sideRight: return "右からのサイド光"
-      case .backLeft: return "左からの半逆光"
-      case .backRight: return "右からの半逆光"
-      case .back: return "逆光"
+      case .front: return String(localized: "順光")
+      case .frontLeft: return String(localized: "左からの半順光")
+      case .frontRight: return String(localized: "右からの半順光")
+      case .sideLeft: return String(localized: "左からのサイド光")
+      case .sideRight: return String(localized: "右からのサイド光")
+      case .backLeft: return String(localized: "左からの半逆光")
+      case .backRight: return String(localized: "右からの半逆光")
+      case .back: return String(localized: "逆光")
       }
     }
 
@@ -49,11 +49,11 @@ enum LightGeometry {
     /// 「良い/悪い」ではなく、面の明暗という事実だけを述べる
     var faceDescription: String {
       switch self {
-      case .front: return "正面が全面的に照らされる"
-      case .frontLeft, .frontRight: return "正面が照らされ、片側にわずかな影"
-      case .sideLeft, .sideRight: return "正面の半分が影になる"
-      case .backLeft, .backRight: return "正面のほとんどが影になる"
-      case .back: return "正面が影、輪郭が光る"
+      case .front: return String(localized: "正面が全面的に照らされる")
+      case .frontLeft, .frontRight: return String(localized: "正面が照らされ、片側にわずかな影")
+      case .sideLeft, .sideRight: return String(localized: "正面の半分が影になる")
+      case .backLeft, .backRight: return String(localized: "正面のほとんどが影になる")
+      case .back: return String(localized: "正面が影、輪郭が光る")
       }
     }
   }
@@ -69,9 +69,9 @@ enum LightGeometry {
 
     var label: String {
       switch self {
-      case .front: return "順光"
-      case .side: return "サイド光"
-      case .back: return "逆光"
+      case .front: return String(localized: "順光")
+      case .side: return String(localized: "サイド光")
+      case .back: return String(localized: "逆光")
       }
     }
   }
@@ -98,10 +98,10 @@ enum LightGeometry {
 
     var label: String {
       switch self {
-      case .crisp: return "くっきりした影"
-      case .soft: return "輪郭の柔らかい影"
-      case .absent: return "影は出ない"
-      case .unknown: return "影の出方は不明"
+      case .crisp: return String(localized: "くっきりした影")
+      case .soft: return String(localized: "輪郭の柔らかい影")
+      case .absent: return String(localized: "影は出ない")
+      case .unknown: return String(localized: "影の出方は不明")
       }
     }
   }
@@ -127,11 +127,11 @@ enum LightGeometry {
 
     var label: String {
       switch self {
-      case .clear: return "遠景まで抜ける"
-      case .slightHaze: return "遠景がやや白む"
-      case .haze: return "遠景が霞む"
-      case .fog: return "霧"
-      case .unknown: return "視程の予報なし"
+      case .clear: return String(localized: "遠景まで抜ける")
+      case .slightHaze: return String(localized: "遠景がやや白む")
+      case .haze: return String(localized: "遠景が霞む")
+      case .fog: return String(localized: "霧")
+      case .unknown: return String(localized: "視程の予報なし")
       }
     }
   }
@@ -176,9 +176,9 @@ enum LightGeometry {
     var label: String {
       switch self {
       case .sunlit(let incidence): return incidence.label
-      case .belowHorizon: return "直射光なし"
-      case .occludedByRidge: return "稜線に隠れている"
-      case .cameraUnset: return "カメラ向き未設定"
+      case .belowHorizon: return String(localized: "直射光なし")
+      case .occludedByRidge: return String(localized: "稜線に隠れている")
+      case .cameraUnset: return String(localized: "カメラ向き未設定")
       }
     }
   }
@@ -339,7 +339,7 @@ enum LightGeometry {
     let base = directionDescription(illumination: illumination, cloudCover: cloudCover)
     switch clarity(visibilityMeters: visibilityMeters) {
     case .haze, .fog:
-      return "\(base) ・ \(clarity(visibilityMeters: visibilityMeters).label)"
+      return String(localized: "\(base) ・ \(clarity(visibilityMeters: visibilityMeters).label)")
     case .clear, .slightHaze, .unknown:
       return base
     }
@@ -348,21 +348,21 @@ enum LightGeometry {
   private static func directionDescription(illumination: Illumination, cloudCover: Int?) -> String {
     switch illumination {
     case .belowHorizon:
-      return "太陽は地平線の下（直射光なし）"
+      return String(localized: "太陽は地平線の下（直射光なし）")
     case .occludedByRidge:
-      return "太陽は稜線の下（直射光なし）"
+      return String(localized: "太陽は稜線の下（直射光なし）")
     case .cameraUnset:
       // 光の質（影の出方）は雲量だけで決まるのでカメラ向きが無くても言える。
       // 言えないのは向き（順光・逆光）だけなので、そこだけを未設定と断る
-      return "カメラ向き未設定 ・ \(shadowSharpness(cloudCover: cloudCover).label)"
+      return String(localized: "カメラ向き未設定 ・ \(shadowSharpness(cloudCover: cloudCover).label)")
     case .sunlit(let incidence):
       let sharpness = shadowSharpness(cloudCover: cloudCover)
       switch sharpness {
       case .crisp:
         // 明暗差がはっきり出るときだけ、どの面が照らされるかまで言う
-        return "\(incidence.label) ・ \(incidence.faceDescription)"
+        return String(localized: "\(incidence.label) ・ \(incidence.faceDescription)")
       case .soft, .absent, .unknown:
-        return "\(incidence.label) ・ \(sharpness.label)"
+        return String(localized: "\(incidence.label) ・ \(sharpness.label)")
       }
     }
   }
