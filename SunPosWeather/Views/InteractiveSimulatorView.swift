@@ -13,6 +13,11 @@ import SwiftUI
 /// 上の 3D と俯瞰図を見る画面なので、操作するたびにスクロールが必要では意味を成さない。
 struct InteractiveSimulatorView: View {
   let spot: ShootingSpot
+  /// 保存前のプレビュー地点をこの画面から保存するための委譲（`SpotConditionCard.onSave` と同じ関数）。
+  /// 命名・forecasts の紐付けなど実際の保存手順は呼び出し元の `SpotMapView.quickSave` 1箇所に
+  /// 集約したままにする（ここで作り直すと「地点N」の採番がもう1箇所に増える）。
+  /// 既に保存済みの地点（`SpotListView` から開く場合）は渡さなくてよい
+  var onSave: ((ShootingSpot) -> Void)? = nil
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.modelContext) private var modelContext
@@ -25,6 +30,10 @@ struct InteractiveSimulatorView: View {
   @State private var mapPosition: MapCameraPosition
   @State private var isPlaying = false
   @State private var showEditPanel = false
+  @State private var showDeleteConfirm = false
+  /// 画面を開いたあとにこの画面自体から保存した場合、`spot.modelContext` の更新を
+  /// SwiftUI が追跡しない可能性があるため、保存済みかどうかはこのフラグで明示的に持つ
+  @State private var isSaved: Bool
   @State private var editSubjectAzimuth: Double = 0
   @State private var editCameraAzimuth: Double?
   @State private var isFetchingWeather = false
@@ -45,12 +54,9 @@ struct InteractiveSimulatorView: View {
   @State private var hasRotatedView = false
 
   /// 被写体の進行方向。1日の光の推移を見ながらこの画面で決められるようにしてある
-  /// （順光になる時刻・向きを見比べるには、時刻を動かしながら向きも動かせる必要がある）
+  /// （順光になる時刻・向きを見比べるには、時刻を動かしながら向きも動かせる必要がある）。
+  /// スライダー・地図タップとも動かすたびに即 `spot` へ保存する（ロックは無い）
   @State private var subjectAzimuth: Double
-  /// スライダーや地図タップで誤って進行方向を動かさないためのロック。
-  /// 登録済み地点は既に決まった値を持っているので既定でロック、保存前のプレビューは
-  /// これから決める段階なので既定で解除しておく
-  @State private var isDirectionLocked: Bool
 
   /// この画面のシミュレーションに稜線遮蔽（`spot.sunriseRidgeElevation` / `sunsetRidgeElevation`）
   /// を反映するか。地点には保存しない — 「稜線ありなし」を見比べるための、この画面だけの
@@ -71,8 +77,9 @@ struct InteractiveSimulatorView: View {
   /// 刻みを細かくしても画角の扇の違いが読み取れないので増やさない
   private static let focalLengths: [Double] = [24, 35, 50, 85, 200]
 
-  init(spot: ShootingSpot) {
+  init(spot: ShootingSpot, onSave: ((ShootingSpot) -> Void)? = nil) {
     self.spot = spot
+    self.onSave = onSave
     let now = Date()
     // 「いま」は地点の現地時刻で数える（端末が東京でも、ロンドンの地点ならロンドンの現在時刻から始める）
     let cal = spot.calendar
@@ -84,7 +91,7 @@ struct InteractiveSimulatorView: View {
     // 「この向きをカメラ向きに」で決めさせる（未設定のまま回している間は保存ボタンが出続ける）
     _viewAzimuth = State(initialValue: spot.cameraAzimuth ?? 0)
     _subjectAzimuth = State(initialValue: spot.subjectAzimuth)
-    _isDirectionLocked = State(initialValue: spot.modelContext != nil)
+    _isSaved = State(initialValue: spot.modelContext != nil)
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
     _mapPosition = State(
       initialValue: .region(
@@ -235,15 +242,10 @@ struct InteractiveSimulatorView: View {
     return LightGeometry.angularDifference(viewAzimuth, saved) >= 0.5
   }
 
-  /// スライダーで動かした進行方向が、地点に登録された向きと違うか
-  private var hasUnsavedSubjectAzimuth: Bool {
-    LightGeometry.angularDifference(subjectAzimuth, spot.subjectAzimuth) >= 0.5
-  }
-
   /// 保存前のプレビュー（地図タップ直後）から来た spot は modelContext に未登録。
   /// その場合はまだ「壊すべき登録値」が無いので、進行方向もカメラ向きもこの画面で動かした値を
   /// そのまま spot に書き込んでよい（地点として保存すれば一緒に引き継がれる）
-  private var canPersistToSpot: Bool { spot.modelContext != nil }
+  private var canPersistToSpot: Bool { isSaved }
 
   private var subjectEndCoord: CLLocationCoordinate2D {
     spotCoord.offset(bearing: subjectAzimuth, meters: 280)
@@ -252,84 +254,110 @@ struct InteractiveSimulatorView: View {
   // MARK: - Body
 
   var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(spacing: 14) {
-          sceneSection
-          summarySection
-          subjectDirectionSection
-          mapSection
-          canvasSection
-          yearlyLightLink
-          WeatherAttributionView()
-        }
-        .padding(.bottom, 10)
-        .frame(maxWidth: Layout.contentMaxWidth)
-        .frame(maxWidth: .infinity)
+    ScrollView {
+      VStack(spacing: 14) {
+        // ジャンルが軸・3Dモデルの有無を決めるので、進行方向より先に選ばせる
+        genreSection
+        // 進行方向は光の当たり方の前提になるので、画面を開いたらまずここで決めさせる
+        subjectDirectionSection
+        sceneSection
+        summarySection
+        mapSection
+        canvasSection
+        yearlyLightLink
+        WeatherAttributionView()
       }
-      .safeAreaInset(edge: .bottom) { playbackBar }
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("閉じる") { dismiss() }
-        }
-        ToolbarItem(placement: .principal) {
-          VStack(spacing: 1) {
-            Text(spot.name)
-              .font(.headline)
-            Text(
-              verbatim:
-                currentDate.formatted(
-                  Date.FormatStyle(timeZone: spot.timeZone).month(.abbreviated).day().hour()
-                    .minute())
-            )
-            .font(.caption)
-            .foregroundStyle(.orange)
-          }
-        }
-        // 保存前のプレビュー地点には出さない。「削除」を持つこのパネルを開けてしまうと、
-        // 未登録（spot.modelContext == nil）を「削除された」と区別できず、閉じただけで
-        // この画面ごと dismiss してしまう（下の sheet の onDismiss 参照）
-        if canPersistToSpot {
-          ToolbarItem(placement: .navigationBarTrailing) {
-            Button {
-              editSubjectAzimuth = spot.subjectAzimuth
-              editCameraAzimuth = spot.cameraAzimuth
-              showEditPanel = true
-            } label: {
-              Label("編集", systemImage: "pencil")
-            }
-          }
-        }
-      }
-      .task(id: dayKey) { recomputeDay() }
-      .task { await resolveTimeZone() }
-      .task(id: isPlaying) { await runPlayback() }
-      .sheet(
-        isPresented: $showEditPanel,
-        onDismiss: {
-          // 編集パネルで地点が削除された場合、この画面も存在しない地点を指しているので閉じる
-          guard spot.modelContext != nil else {
-            dismiss()
-            return
-          }
-          // 編集パネルはこの画面の subjectAzimuth / viewAzimuth とは別に自分の値を持つので、
-          // 保存された内容をこの画面の探索状態へ反映する（反映しないと保存直後の画面が古いまま）
-          subjectAzimuth = spot.subjectAzimuth
-          if let saved = spot.cameraAzimuth { viewAzimuth = saved }
-        }
-      ) {
-        NavigationStack {
-          SpotDirectionEditPanel(
-            spot: spot,
-            subjectAzimuth: $editSubjectAzimuth,
-            cameraAzimuth: $editCameraAzimuth
+      .padding(.bottom, 10)
+      .frame(maxWidth: Layout.contentMaxWidth)
+      .frame(maxWidth: .infinity)
+    }
+    .safeAreaInset(edge: .bottom) { playbackBar }
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .principal) {
+        VStack(spacing: 1) {
+          Text(spot.name)
+            .font(.headline)
+          Text(
+            verbatim:
+              currentDate.formatted(
+                Date.FormatStyle(timeZone: spot.timeZone).month(.abbreviated).day().hour()
+                  .minute())
           )
+          .font(.caption)
+          .foregroundStyle(.orange)
         }
-        .presentationDetents([.height(340), .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
-        .presentationDragIndicator(.visible)
-        .presentationBackground(.regularMaterial)
+      }
+      // 保存前のプレビュー地点には出さない。「削除」を持つこのパネルを開けてしまうと、
+      // 未登録（spot.modelContext == nil）を「削除された」と区別できず、閉じただけで
+      // この画面ごと dismiss してしまう（下の sheet の onDismiss 参照）
+      if canPersistToSpot {
+        ToolbarItem(placement: .navigationBarTrailing) {
+          Button {
+            editSubjectAzimuth = spot.subjectAzimuth
+            editCameraAzimuth = spot.cameraAzimuth
+            showEditPanel = true
+          } label: {
+            Label("編集", systemImage: "pencil")
+          }
+        }
+        ToolbarItem(placement: .navigationBarTrailing) {
+          Button(role: .destructive) {
+            showDeleteConfirm = true
+          } label: {
+            Label("削除", systemImage: "trash")
+          }
+          .tint(.red)
+        }
+      } else if let onSave {
+        // 地図に戻らなくても、探索した進行方向・稜線・予報をそのまま持ってこの画面から保存できる
+        ToolbarItem(placement: .navigationBarTrailing) {
+          Button {
+            onSave(spot)
+            isSaved = true
+          } label: {
+            Label("保存", systemImage: "square.and.arrow.down")
+          }
+        }
+      }
+    }
+    .task(id: dayKey) { recomputeDay() }
+    .task { await resolveTimeZone() }
+    .task { await autoEstimateRidgeIfNeeded() }
+    .task(id: isPlaying) { await runPlayback() }
+    .sheet(
+      isPresented: $showEditPanel,
+      onDismiss: {
+        // 編集パネルで地点が削除された場合、この画面も存在しない地点を指しているので閉じる
+        guard spot.modelContext != nil else {
+          dismiss()
+          return
+        }
+        // 編集パネルはこの画面の subjectAzimuth / viewAzimuth とは別に自分の値を持つので、
+        // 保存された内容をこの画面の探索状態へ反映する（反映しないと保存直後の画面が古いまま）
+        subjectAzimuth = spot.subjectAzimuth
+        if let saved = spot.cameraAzimuth { viewAzimuth = saved }
+      }
+    ) {
+      NavigationStack {
+        SpotDirectionEditPanel(
+          spot: spot,
+          subjectAzimuth: $editSubjectAzimuth,
+          cameraAzimuth: $editCameraAzimuth
+        )
+      }
+      .presentationDetents([.height(340), .large])
+      .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
+      .presentationDragIndicator(.visible)
+      .presentationBackground(.regularMaterial)
+    }
+    .confirmationDialog(
+      "「\(spot.name)」を削除しますか？", isPresented: $showDeleteConfirm, titleVisibility: .visible
+    ) {
+      Button("削除", role: .destructive) {
+        modelContext.delete(spot)
+        try? modelContext.save()
+        dismiss()
       }
     }
   }
@@ -491,6 +519,45 @@ struct InteractiveSimulatorView: View {
     if canPersistToSpot { try? modelContext.save() }
   }
 
+  /// 画面を開いた時点で稜線がまだ無ければ自動推定して反映する。手動のボタンを
+  /// 押さなくても、開いた瞬間から稜線を考慮した光の当たり方が見られるようにする。
+  /// 取得に失敗しても（電波状況など）ボタンは残るので、ここでは黙って諦める
+  private func autoEstimateRidgeIfNeeded() async {
+    guard !hasRidgeData else { return }
+    guard
+      let estimate = try? await TerrainElevationService.estimateRidge(
+        latitude: spot.latitude, longitude: spot.longitude)
+    else { return }
+    applyRidgeEstimate(estimate)
+  }
+
+  // MARK: - ジャンル
+
+  /// 3Dモデル・軸の有無を決めるジャンル。編集シートを開かなくてもこの画面から
+  /// 切り替えられるようにし、3D と俯瞰図に即反映させる（進行方向の自動保存と同じ扱い）
+  private var genreSection: some View {
+    HStack {
+      Picker("ジャンル", selection: genreBinding) {
+        ForEach(SpotGenre.allCases) { g in
+          Label(g.label, systemImage: g.icon).tag(g)
+        }
+      }
+      .pickerStyle(.menu)
+      Spacer()
+    }
+    .padding(.horizontal)
+  }
+
+  private var genreBinding: Binding<SpotGenre> {
+    Binding(
+      get: { spot.genre },
+      set: { newGenre in
+        spot.genre = newGenre
+        if canPersistToSpot { try? modelContext.save() }
+      }
+    )
+  }
+
   // MARK: - 進行方向
 
   /// 軸を持たないジャンル（風景）には向ける方位が存在しないので出さない
@@ -506,31 +573,12 @@ struct InteractiveSimulatorView: View {
             .font(.system(.caption, design: .monospaced))
             .foregroundStyle(.secondary)
           Spacer()
-          if hasUnsavedSubjectAzimuth {
-            Button {
-              saveSubjectAzimuth()
-            } label: {
-              Label("進行方向を保存", systemImage: "square.and.arrow.down")
-                .font(.caption2.bold())
-            }
-          }
-          // スライダーや地図タップで誤って動かさないためのロック。時刻を動かしながら
-          // 見比べているだけのときに一番触ってしまいやすいので、目立つ位置に置く。
-          // 「ロックする」＝この向きで確定、と読む人が多いため、再ロック時に未保存分もまとめて保存する
-          // （そうしないと、ロックしたのに保存されていないと誤解される）
-          Button {
-            if !isDirectionLocked { saveSubjectAzimuth() }
-            isDirectionLocked.toggle()
-          } label: {
-            Image(systemName: isDirectionLocked ? "lock.fill" : "lock.open.fill")
-              .font(.caption)
-              .foregroundStyle(isDirectionLocked ? .secondary : spot.genre.axisColor)
-          }
-          .buttonStyle(.plain)
         }
-        Slider(value: $subjectAzimuth, in: 0...359, step: 1)
-          .tint(spot.genre.axisColor)
-          .disabled(isDirectionLocked)
+        // ロックは無い。動かすたびに（ドラッグ終了時に）即 spot へ保存する
+        Slider(value: $subjectAzimuth, in: 0...359, step: 1) { editing in
+          if !editing { saveSubjectAzimuth() }
+        }
+        .tint(spot.genre.axisColor)
       }
       .padding(.horizontal)
     }
@@ -581,7 +629,7 @@ struct InteractiveSimulatorView: View {
       // 度数のスライダーだけでは実際の線路・滑走路がどちらを向いているか分からない。
       // 衛星・地図上でタップした方向をそのまま進行方向にできるようにする
       if spot.genre.subjectAxisLabel != nil {
-        Text(isDirectionLocked ? "進行方向はロック中（🔒をタップで解除）" : "地図をタップして進行方向を設定")
+        Text("地図をタップして進行方向を設定")
           .font(.caption2)
           .foregroundStyle(.secondary)
           .padding(.horizontal)
@@ -616,10 +664,11 @@ struct InteractiveSimulatorView: View {
           MapScaleView()
         }
         .onTapGesture { point in
-          guard !isDirectionLocked, spot.genre.subjectAxisLabel != nil,
+          guard spot.genre.subjectAxisLabel != nil,
             let tapped = proxy.convert(point, from: .local)
           else { return }
           subjectAzimuth = spotCoord.bearing(to: tapped)
+          saveSubjectAzimuth()
         }
       }
       .frame(height: 210)

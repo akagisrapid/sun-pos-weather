@@ -147,7 +147,7 @@ struct SpotConditionCard: View {
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
       if let simSpot = simulatorSpot {
-        NavigationLink(destination: InteractiveSimulatorView(spot: simSpot)) {
+        NavigationLink(destination: InteractiveSimulatorView(spot: simSpot, onSave: onSave)) {
           Label("詳細を見る（1日の推移）", systemImage: "sun.and.horizon")
             .frame(maxWidth: .infinity)
         }

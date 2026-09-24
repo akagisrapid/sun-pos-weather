@@ -1,6 +1,15 @@
 import RealityKit
 import SwiftUI
 
+/// シーンのルートに付けて、どのジャンルで組んだシーンかをエンティティ自身に持たせる。
+/// SwiftUI の `@State` に持たせると RealityView の `update` クロージャ内で書いた直後の
+/// 読み出しが古い値を返すことがあり（1サイクル遅れる）、ジャンルを行き来すると
+/// 特定の切り替えだけモデルが更新されない不具合になった。RealityKit 側の状態を
+/// そのまま真実の源にすることでその遅延を避ける
+private struct SceneGenreTag: Component {
+  var genre: SpotGenre
+}
+
 /// 被写体への光の当たり方を見る 3D シーン。
 ///
 /// `InteractiveSimulatorView`（統合画面にインライン表示）から使うため、画面ではなく
@@ -59,7 +68,9 @@ struct Train3DScene: View {
 
   var body: some View {
     RealityView { content in
-      content.add(TrainSceneBuilder.buildScene(genre: genre))
+      let scene = TrainSceneBuilder.buildScene(genre: genre)
+      scene.components.set(SceneGenreTag(genre: genre))
+      content.add(scene)
 
       // 天空光。真上から当てることで、太陽が作る影の向きを打ち消さないようにする。
       // 夜間・曇天でも被写体が完全に沈まない最低限の明るさを担う。
@@ -86,6 +97,18 @@ struct Train3DScene: View {
       camera.camera.fieldOfViewInDegrees = Float(fovDegrees)
       content.add(camera)
     } update: { content in
+      // ジャンルが変わっていたら（編集画面での切り替え）シーンを丸ごと作り直す。
+      // 光・カメラは同じエンティティを使い回すので影響しない。「作り直したか」は
+      // ルート自身に付けた SceneGenreTag で判定する（SwiftUI の @State ではなく）
+      if let oldRoot = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
+        oldRoot.components[SceneGenreTag.self]?.genre != genre
+      {
+        content.remove(oldRoot)
+        let newRoot = TrainSceneBuilder.buildScene(genre: genre)
+        newRoot.components.set(SceneGenreTag(genre: genre))
+        content.add(newRoot)
+      }
+
       // 被写体の有無でライトの更新まで止めないこと。風景には回転対象が無いため、
       // ここを 1 つの guard にまとめると太陽も空も動かないシーンになる
       if let root = content.entities.first(where: { $0.name == TrainSceneBuilder.rootName }),
