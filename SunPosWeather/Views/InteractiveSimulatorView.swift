@@ -225,22 +225,6 @@ struct InteractiveSimulatorView: View {
     return shadow.isCapped ? String(localized: "\(value) 以上") : value
   }
 
-  /// 影の先端の座標。地図上に実寸で引くためのもの。
-  /// 既定のズーム（600m 四方）では 20m 前後の影はピンに隠れる大きさにしかならないが、
-  /// 立ち位置を確かめるところまで寄れば実寸で読める
-  private var shadowEndCoord: CLLocationCoordinate2D? {
-    guard
-      LightGeometry.shadowSharpness(
-        cloudCover: condition.cloudCover, isOccludedByRidge: isOccludedByRidge) != .absent,
-      let shadow = LightGeometry.shadowLength(
-        sunElevation: condition.sunElevation,
-        subjectHeightMeters: spot.genre.subjectHeightMeters)
-    else { return nil }
-    return spotCoord.offset(
-      bearing: LightGeometry.shadowAzimuth(sunAzimuth: condition.sunAzimuth),
-      meters: shadow.meters)
-  }
-
   /// 3D で回した向きが、地点に登録されたカメラ向きと違うか。
   /// 未設定の地点は常に「未保存」＝保存ボタンを出し続ける（決めさせるのがこの画面の役目）
   private var hasUnsavedCameraAzimuth: Bool {
@@ -617,7 +601,9 @@ struct InteractiveSimulatorView: View {
       cloudCover: condition.cloudCover,
       isOccludedByRidge: isOccludedByRidge,
       // 3D と同じレンズで扇を描く。上の 3D に写っている範囲がそのまま扇の中身になる
-      fovDegrees: fovDegrees
+      fovDegrees: fovDegrees,
+      // 実寸の影は円盤の下に敷いた地図の上で読む
+      mapCenter: spotCoord
     )
     .aspectRatio(1, contentMode: .fit)
     .padding(.horizontal, 40)
@@ -662,12 +648,6 @@ struct InteractiveSimulatorView: View {
             Annotation("", coordinate: subjectEndCoord) {
               DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
             }
-          }
-          // 影だけは実寸（メートル）で引く。他の線が読みやすさのための長さなのに対し、
-          // これは「どこまで影がかかるか」そのものなので、縮尺に合わせないと意味が無い
-          if let shadowEndCoord {
-            MapPolyline(coordinates: [spotCoord, shadowEndCoord])
-              .stroke(.black.opacity(0.55), lineWidth: 4)
           }
         }
         .mapStyle(.standard(elevation: .realistic))
