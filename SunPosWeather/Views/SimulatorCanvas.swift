@@ -141,7 +141,7 @@ struct SimulatorCanvas: View {
                   center: mapCenter, latitudinalMeters: span, longitudinalMeters: span)),
               interactionModes: []
             )
-            .mapStyle(.imagery)
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
             .frame(width: radius * 2, height: radius * 2)
             .clipShape(Circle())
             .position(center)
