@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "ja",
   "strings" : {
+    "雲量グラフを畳む" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse cloud chart"
+          }
+        }
+      }
+    },
+    "雲量グラフを開く" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand cloud chart"
+          }
+        }
+      }
+    },
     "%@  %@ – %@" : {
       "localizations" : {
         "ja" : {

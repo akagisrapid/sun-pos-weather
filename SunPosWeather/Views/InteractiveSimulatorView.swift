@@ -68,6 +68,10 @@ struct InteractiveSimulatorView: View {
   /// （閉じればすぐ 3D と俯瞰図で光の回り方を見られる）
   @State private var isDirectionExpanded: Bool
 
+  /// 下部の雲量チャート（と入射区分の文言）を出すか。畳むと日付と時刻スライダーだけになり、
+  /// 上の 3D と俯瞰図を広く見られる。時刻は畳んでもスライダーで同じように動かせる
+  @State private var isChartExpanded = true
+
   /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
   /// 計算し直していると、自動再生が目に見えて重くなる
   @State private var dailyConditions: [SunCondition] = []
@@ -696,27 +700,39 @@ struct InteractiveSimulatorView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+
+        Button {
+          withAnimation { isChartExpanded.toggle() }
+        } label: {
+          Image(systemName: isChartExpanded ? "chevron.down" : "chevron.up")
+            .foregroundStyle(.secondary)
+            .padding(.leading, 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isChartExpanded ? Text("雲量グラフを畳む") : Text("雲量グラフを開く"))
       }
       .font(.subheadline)
 
-      // 「いまの光がいつまで続くか」。時刻を送って境目を探さずに済むよう、
-      // 選んでいる時刻を含む時間帯だけを、帯と同じ色で言葉にする
-      if let window = currentIncidenceWindow {
-        Text(
-          "\(window.group.label)  \(window.interval.start.shortTime(in: spot.timeZone)) – \(window.interval.end.shortTime(in: spot.timeZone))"
-        )
-        .font(.caption.bold())
-        .foregroundStyle(window.group.color)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
+      if isChartExpanded {
+        // 「いまの光がいつまで続くか」。時刻を送って境目を探さずに済むよう、
+        // 選んでいる時刻を含む時間帯だけを、帯と同じ色で言葉にする
+        if let window = currentIncidenceWindow {
+          Text(
+            "\(window.group.label)  \(window.interval.start.shortTime(in: spot.timeZone)) – \(window.interval.end.shortTime(in: spot.timeZone))"
+          )
+          .font(.caption.bold())
+          .foregroundStyle(window.group.color)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
 
-      DailyCloudChart(
-        conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
-        goldenHourWindows: goldenHourWindows, incidenceWindows: incidenceWindows,
-        calendar: spot.calendar,
-        // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
-        onScrub: { isPlaying = false }
-      )
+        DailyCloudChart(
+          conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
+          goldenHourWindows: goldenHourWindows, incidenceWindows: incidenceWindows,
+          calendar: spot.calendar,
+          // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
+          onScrub: { isPlaying = false }
+        )
+      }
 
       HStack(spacing: 12) {
         Button {
