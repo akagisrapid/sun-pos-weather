@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 // MARK: - Simulator Canvas
@@ -41,11 +42,15 @@ struct SimulatorCanvas: View {
   /// （一覧行・地図カード）の見え方を変えないための値。焦点距離を持つ画面だけが渡す
   var fovDegrees: Double = 40
   var style: Style = .full
+  /// 円盤の背景に敷く地図の中心（＝地点）。渡すと円盤の空の色を半透明にして地図を透かし、
+  /// 影を実寸（`mapMetersPerRadius` の縮尺）で描く。現地のどこまで影が掛かるかを、
+  /// 別の地図に線を引かずにこの図の中で読めるようにするため
+  var mapCenter: CLLocationCoordinate2D? = nil
 
   init(
     genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double?,
     sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, isOccludedByRidge: Bool = false,
-    fovDegrees: Double = 40, style: Style = .full
+    fovDegrees: Double = 40, style: Style = .full, mapCenter: CLLocationCoordinate2D? = nil
   ) {
     self.genre = genre
     self.subjectAzimuth = subjectAzimuth
@@ -56,6 +61,14 @@ struct SimulatorCanvas: View {
     self.isOccludedByRidge = isOccludedByRidge
     self.fovDegrees = fovDegrees
     self.style = style
+    self.mapCenter = mapCenter
+  }
+
+  /// 地図背景の縮尺（円盤の半径が何メートルか）。影の上限（高さの 6 倍）が円盤に
+  /// 収まる大きさにする。高さの代表値が無いジャンル（風景）は影を実寸で描けないので、
+  /// 周囲の地形が読める広さを取る
+  private var mapMetersPerRadius: Double {
+    genre.subjectHeightMeters.map { $0 * 6.6 } ?? 300
   }
 
   private var isFull: Bool { style == .full }
@@ -107,12 +120,40 @@ struct SimulatorCanvas: View {
     return radius < 26 ? .thumbnail : .standard
   }
 
+  /// 方位ラベル・仰角は円の内側に置くので、外側に確保するのは入射キャプションの分だけ
+  private func discGeometry(in size: CGSize) -> (center: CGPoint, radius: CGFloat) {
+    let captionSpace: CGFloat = isFull ? 26 : 0
+    let center = CGPoint(x: size.width / 2, y: (size.height - captionSpace) / 2)
+    return (center, min(size.width, size.height - captionSpace) / 2 - 3)
+  }
+
   var body: some View {
+    canvas
+      .background {
+        if let mapCenter {
+          GeometryReader { geo in
+            let (center, radius) = discGeometry(in: geo.size)
+            let span = mapMetersPerRadius * 2
+            // 北を上に固定した静止画として使う（操作できると方位が図とずれる）
+            Map(
+              initialPosition: .region(
+                MKCoordinateRegion(
+                  center: mapCenter, latitudinalMeters: span, longitudinalMeters: span)),
+              interactionModes: []
+            )
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+            .frame(width: radius * 2, height: radius * 2)
+            .clipShape(Circle())
+            .position(center)
+          }
+          .allowsHitTesting(false)
+        }
+      }
+  }
+
+  private var canvas: some View {
     Canvas { ctx, size in
-      // 方位ラベル・仰角は円の内側に置くので、外側に確保するのは入射キャプションの分だけ
-      let captionSpace: CGFloat = isFull ? 26 : 0
-      let center = CGPoint(x: size.width / 2, y: (size.height - captionSpace) / 2)
-      let radius = min(size.width, size.height - captionSpace) / 2 - 3
+      let (center, radius) = discGeometry(in: size)
       guard radius > 8 else { return }
       let detail = detail(for: radius)
 
@@ -169,7 +210,8 @@ struct SimulatorCanvas: View {
       ellipseIn: CGRect(
         x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     let colors = SkyPalette.disc(for: sunElevation, cloudCover: cloudCover)
-    ctx.fill(circle, with: .color(colors.fill.color))
+    // 地図を敷くときは空の色を薄く掛ける（時刻による空の変化は残しつつ、地面を透かす）
+    ctx.fill(circle, with: .color(colors.fill.color.opacity(mapCenter == nil ? 1 : 0.45)))
     if isForecastUnknown {
       // 予報が無い時刻は快晴と同じ明るい絵になる。縁を破線にして「光の質は未確定」を示す
       ctx.stroke(
@@ -285,8 +327,17 @@ struct SimulatorCanvas: View {
     // 直射がここまで落ちると地面に影は出ない
     guard sharpness != .absent else { return }
     let subjectR = subjectRadius(radius)
-    let length = min(radius * 0.92, subjectR * CGFloat(ratio) * 1.4)
-    guard length > subjectR * 0.4 else { return }
+    let length: CGFloat
+    if mapCenter != nil,
+      let shadow = LightGeometry.shadowLength(
+        sunElevation: sunElevation, subjectHeightMeters: genre.subjectHeightMeters)
+    {
+      // 地図の上では実寸で描く
+      length = radius * CGFloat(shadow.meters / mapMetersPerRadius)
+    } else {
+      length = min(radius * 0.92, subjectR * CGFloat(ratio) * 1.4)
+      guard length > subjectR * 0.4 else { return }
+    }
 
     let shadowAzimuth = LightGeometry.shadowAzimuth(sunAzimuth: sunAzimuth)
     let a = screenAngle(shadowAzimuth)

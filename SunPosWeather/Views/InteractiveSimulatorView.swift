@@ -63,6 +63,15 @@ struct InteractiveSimulatorView: View {
   /// 探索用スイッチ（`focalLength` と同じ扱い）
   @State private var considersRidge = true
 
+  /// 進行方向（スライダー＋地図）のアコーディオン。向きは開いて最初に決めれば済むので、
+  /// まだ決めていない保存前のプレビュー地点では開いて始め、保存済みの地点では閉じて始める
+  /// （閉じればすぐ 3D と俯瞰図で光の回り方を見られる）
+  @State private var isDirectionExpanded: Bool
+
+  /// 下部の雲量チャート（と入射区分の文言）を出すか。畳むと日付と時刻スライダーだけになり、
+  /// 上の 3D と俯瞰図を広く見られる。時刻は畳んでもスライダーで同じように動かせる
+  @State private var isChartExpanded = true
+
   /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
   /// 計算し直していると、自動再生が目に見えて重くなる
   @State private var dailyConditions: [SunCondition] = []
@@ -92,6 +101,7 @@ struct InteractiveSimulatorView: View {
     _viewAzimuth = State(initialValue: spot.cameraAzimuth ?? 0)
     _subjectAzimuth = State(initialValue: spot.subjectAzimuth)
     _isSaved = State(initialValue: spot.modelContext != nil)
+    _isDirectionExpanded = State(initialValue: spot.modelContext == nil)
     let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
     _mapPosition = State(
       initialValue: .region(
@@ -219,22 +229,6 @@ struct InteractiveSimulatorView: View {
     return shadow.isCapped ? String(localized: "\(value) 以上") : value
   }
 
-  /// 影の先端の座標。地図上に実寸で引くためのもの。
-  /// 既定のズーム（600m 四方）では 20m 前後の影はピンに隠れる大きさにしかならないが、
-  /// 立ち位置を確かめるところまで寄れば実寸で読める
-  private var shadowEndCoord: CLLocationCoordinate2D? {
-    guard
-      LightGeometry.shadowSharpness(
-        cloudCover: condition.cloudCover, isOccludedByRidge: isOccludedByRidge) != .absent,
-      let shadow = LightGeometry.shadowLength(
-        sunElevation: condition.sunElevation,
-        subjectHeightMeters: spot.genre.subjectHeightMeters)
-    else { return nil }
-    return spotCoord.offset(
-      bearing: LightGeometry.shadowAzimuth(sunAzimuth: condition.sunAzimuth),
-      meters: shadow.meters)
-  }
-
   /// 3D で回した向きが、地点に登録されたカメラ向きと違うか。
   /// 未設定の地点は常に「未保存」＝保存ボタンを出し続ける（決めさせるのがこの画面の役目）
   private var hasUnsavedCameraAzimuth: Bool {
@@ -262,7 +256,10 @@ struct InteractiveSimulatorView: View {
         subjectDirectionSection
         sceneSection
         summarySection
-        mapSection
+        // 軸を持つジャンルでは地図は進行方向のアコーディオンの中にある
+        if spot.genre.subjectAxisLabel == nil {
+          mapSection.padding(.horizontal)
+        }
         canvasSection
         yearlyLightLink
         WeatherAttributionView()
@@ -564,7 +561,16 @@ struct InteractiveSimulatorView: View {
   @ViewBuilder
   private var subjectDirectionSection: some View {
     if let axisLabel = spot.genre.subjectAxisLabel {
-      VStack(spacing: 4) {
+      DisclosureGroup(isExpanded: $isDirectionExpanded) {
+        VStack(spacing: 8) {
+          // ロックは無い。動かすたびに（ドラッグ終了時に）即 spot へ保存する
+          Slider(value: $subjectAzimuth, in: 0...359, step: 1) { editing in
+            if !editing { saveSubjectAzimuth() }
+          }
+          .tint(spot.genre.axisColor)
+          mapSection
+        }
+      } label: {
         HStack {
           Label(axisLabel, systemImage: spot.genre.subjectAxisIcon)
             .font(.caption.bold())
@@ -574,11 +580,6 @@ struct InteractiveSimulatorView: View {
             .foregroundStyle(.secondary)
           Spacer()
         }
-        // ロックは無い。動かすたびに（ドラッグ終了時に）即 spot へ保存する
-        Slider(value: $subjectAzimuth, in: 0...359, step: 1) { editing in
-          if !editing { saveSubjectAzimuth() }
-        }
-        .tint(spot.genre.axisColor)
       }
       .padding(.horizontal)
     }
@@ -604,7 +605,9 @@ struct InteractiveSimulatorView: View {
       cloudCover: condition.cloudCover,
       isOccludedByRidge: isOccludedByRidge,
       // 3D と同じレンズで扇を描く。上の 3D に写っている範囲がそのまま扇の中身になる
-      fovDegrees: fovDegrees
+      fovDegrees: fovDegrees,
+      // 実寸の影は円盤の下に敷いた地図の上で読む
+      mapCenter: spotCoord
     )
     .aspectRatio(1, contentMode: .fit)
     .padding(.horizontal, 40)
@@ -632,7 +635,6 @@ struct InteractiveSimulatorView: View {
         Text("地図をタップして進行方向を設定")
           .font(.caption2)
           .foregroundStyle(.secondary)
-          .padding(.horizontal)
       }
       MapReader { proxy in
         Map(position: $mapPosition) {
@@ -651,12 +653,6 @@ struct InteractiveSimulatorView: View {
               DirectionLabel(text: axisLabel, color: spot.genre.axisColor)
             }
           }
-          // 影だけは実寸（メートル）で引く。他の線が読みやすさのための長さなのに対し、
-          // これは「どこまで影がかかるか」そのものなので、縮尺に合わせないと意味が無い
-          if let shadowEndCoord {
-            MapPolyline(coordinates: [spotCoord, shadowEndCoord])
-              .stroke(.black.opacity(0.55), lineWidth: 4)
-          }
         }
         .mapStyle(.standard(elevation: .realistic))
         .mapControls {
@@ -673,7 +669,6 @@ struct InteractiveSimulatorView: View {
       }
       .frame(height: 210)
       .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-      .padding(.horizontal)
     }
   }
 
@@ -705,27 +700,39 @@ struct InteractiveSimulatorView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+
+        Button {
+          withAnimation { isChartExpanded.toggle() }
+        } label: {
+          Image(systemName: isChartExpanded ? "chevron.down" : "chevron.up")
+            .foregroundStyle(.secondary)
+            .padding(.leading, 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isChartExpanded ? Text("雲量グラフを畳む") : Text("雲量グラフを開く"))
       }
       .font(.subheadline)
 
-      // 「いまの光がいつまで続くか」。時刻を送って境目を探さずに済むよう、
-      // 選んでいる時刻を含む時間帯だけを、帯と同じ色で言葉にする
-      if let window = currentIncidenceWindow {
-        Text(
-          "\(window.group.label)  \(window.interval.start.shortTime(in: spot.timeZone)) – \(window.interval.end.shortTime(in: spot.timeZone))"
-        )
-        .font(.caption.bold())
-        .foregroundStyle(window.group.color)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
+      if isChartExpanded {
+        // 「いまの光がいつまで続くか」。時刻を送って境目を探さずに済むよう、
+        // 選んでいる時刻を含む時間帯だけを、帯と同じ色で言葉にする
+        if let window = currentIncidenceWindow {
+          Text(
+            "\(window.group.label)  \(window.interval.start.shortTime(in: spot.timeZone)) – \(window.interval.end.shortTime(in: spot.timeZone))"
+          )
+          .font(.caption.bold())
+          .foregroundStyle(window.group.color)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
 
-      DailyCloudChart(
-        conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
-        goldenHourWindows: goldenHourWindows, incidenceWindows: incidenceWindows,
-        calendar: spot.calendar,
-        // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
-        onScrub: { isPlaying = false }
-      )
+        DailyCloudChart(
+          conditions: dailyConditions, selectedHour: $selectedHour, sunTimes: sunTimes,
+          goldenHourWindows: goldenHourWindows, incidenceWindows: incidenceWindows,
+          calendar: spot.calendar,
+          // チャートを直接つまんだときは、再生が値を奪い返さないよう止める
+          onScrub: { isPlaying = false }
+        )
+      }
 
       HStack(spacing: 12) {
         Button {
