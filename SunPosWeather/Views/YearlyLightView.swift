@@ -98,6 +98,9 @@ struct YearlyLightView: View {
         .foregroundStyle(.secondary)
       }
       .padding()
+      // iPad で横いっぱいに伸ばすと、1 時間の幅が間延びして帯の切れ目が読みにくい
+      .frame(maxWidth: Layout.contentMaxWidth)
+      .frame(maxWidth: .infinity)
     }
   }
 
