@@ -35,10 +35,10 @@ Open Topo Data へ送っているので、送っていないとは答えられ�
 - [x] WeatherKit の出典表示（規約上の必須要件）
 - [x] `ITSAppUsesNonExemptEncryption = NO`（輸出コンプライアンス）
 - [x] 権限文言の日英（`InfoPlist.xcstrings`）
-- [x] プライバシーポリシーの公開 URL: https://akagisrapid.github.io/sunposweather-support/privacy.html
-      （公開用リポジトリ `akagisrapid/sunposweather-support` の GitHub Pages。本体が Private なので
+- [x] プライバシーポリシーの公開 URL: https://akagisrapid.github.io/sunliner-support/privacy.html
+      （公開用リポジトリ `akagisrapid/sunliner-support` の GitHub Pages。本体が Private なので
       別リポジトリにしてある。原本は `docs/privacy-policy.md` で、直したら `privacy.md` へ手でコピーする）
-- [x] サポート URL: https://akagisrapid.github.io/sunposweather-support/
+- [x] サポート URL: https://akagisrapid.github.io/sunliner-support/
 - [ ] スクリーンショット（6.9 インチ iPhone と 13 インチ iPad の両方）
 - [x] iPad 対応を続ける（`TARGETED_DEVICE_FAMILY = "1,2"` のまま）。1 カラムの中身に上限幅
       （`Layout.contentMaxWidth`）を付けて、iPad Pro 13 インチで確認済み
