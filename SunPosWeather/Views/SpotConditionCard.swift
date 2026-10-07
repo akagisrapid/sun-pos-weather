@@ -81,6 +81,19 @@ struct SpotConditionCard: View {
     }
   }
 
+  /// 選んでいる日の日の出・日の入り。詳細画面の初期表示（稜線を考慮）と同じ値にそろえる
+  private var sunTimes: SunTimes {
+    switch preview {
+    case .spot(let spot):
+      return SolarCalculator.sunTimes(
+        latitude: spot.latitude, longitude: spot.longitude, date: dateTime, timeZone: timeZone,
+        sunriseRidge: spot.sunriseRidgeElevation, sunsetRidge: spot.sunsetRidgeElevation)
+    case .coordinate(let coord):
+      return SolarCalculator.sunTimes(
+        latitude: coord.latitude, longitude: coord.longitude, date: dateTime, timeZone: timeZone)
+    }
+  }
+
   /// 予報の取得時刻。未登録座標は取得できた時点で「たった今」に相当する
   private var lastFetchedAt: Date? {
     switch preview {
@@ -142,6 +155,18 @@ struct SpotConditionCard: View {
         .tint(.orange)
 
       SunConditionSummaryBar(condition: condition)
+      if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
+        Label(
+          "\(sunrise.shortTime(in: timeZone)) / \(sunset.shortTime(in: timeZone))",
+          systemImage: "sunrise"
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      } else {
+        Label("日の出入りなし", systemImage: "sunrise")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
       WeatherAttributionView()
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。

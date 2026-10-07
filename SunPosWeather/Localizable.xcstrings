@@ -1304,26 +1304,6 @@
         }
       }
     },
-    "進行方向はロック中（🔒をタップで解除）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Direction locked (tap 🔒 to unlock)"
-          }
-        }
-      }
-    },
-    "進行方向を保存" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save direction"
-          }
-        }
-      }
-    },
     "遠景がやや白む" : {
       "localizations" : {
         "en" : {
@@ -1380,16 +1360,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Railway"
-          }
-        }
-      }
-    },
-    "閉じる" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close"
           }
         }
       }
