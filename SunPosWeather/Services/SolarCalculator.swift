@@ -47,7 +47,8 @@ enum SolarCalculator {
     let sinDec = sin(eps.toRadians) * sin(lambda.toRadians)
     let dec = asin(sinDec).toDegrees
 
-    let y = tan((eps / 2).toRadians)
+    // NOAA の y は tan²(ε/2)。二乗を落とすと均時差が狂い、南中が季節により最大十数分ずれる
+    let y = pow(tan((eps / 2).toRadians), 2)
     let ecc = 0.016708634 - jc * (0.000042037 + 0.0000001267 * jc)
     let eqTime =
       4
