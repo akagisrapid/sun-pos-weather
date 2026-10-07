@@ -40,6 +40,25 @@ struct SolarCalculatorTests {
     }
   }
 
+  /// 昼の長さだけを見るテストでは、南中そのものがずれる誤り（均時差の計算ミス）を見逃す。
+  /// 均時差が大きい2月（約 -14 分）と11月（約 +16 分）で、時刻そのものを国立天文台の
+  /// 暦要項（2026年・東京の日出入）と照合する
+  @Test(arguments: [
+    (2026, 2, 10, "6:33", "17:17"),
+    (2026, 11, 7, "6:08", "16:41"),
+  ])
+  func sunTimesMatchAlmanacWhenEquationOfTimeIsLarge(
+    year: Int, month: Int, day: Int, sunrise: String, sunset: String
+  ) {
+    withJSTDefault {
+      let times = SolarCalculator.sunTimes(
+        latitude: tokyoLatitude, longitude: tokyoLongitude,
+        date: referenceDate(year: year, month: month, day: day), timeZone: tokyo)
+      #expect(minutesApart(times.sunrise, year, month, day, sunrise) < 3)
+      #expect(minutesApart(times.sunset, year, month, day, sunset) < 3)
+    }
+  }
+
   @Test func sunriseElevationCrossesThreshold() {
     withJSTDefault {
       let date = referenceDate(year: 2026, month: 3, day: 20)
@@ -168,6 +187,18 @@ struct SolarCalculatorTests {
     comps.day = day
     comps.hour = 12
     return cal.date(from: comps)!
+  }
+
+  private func minutesApart(_ date: Date?, _ year: Int, _ month: Int, _ day: Int, _ hm: String)
+    -> Double
+  {
+    guard let date else { return .infinity }
+    let parts = hm.split(separator: ":").compactMap { Int($0) }
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = tokyo
+    let expected = cal.date(
+      from: DateComponents(year: year, month: month, day: day, hour: parts[0], minute: parts[1]))!
+    return abs(date.timeIntervalSince(expected)) / 60
   }
 
   /// SolarCalculator.sunTimes は Calendar.current（システムのデフォルトタイムゾーン）で
