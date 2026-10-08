@@ -21,22 +21,9 @@
 		98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SunPosWeatherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		98CC338A2FC8387A00AA162D /* Exceptions for "SunPosWeather" folder in "SunPosWeather" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 98CC335C2FC837FB00AA162D /* SunPosWeather */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		98CC335F2FC837FB00AA162D /* SunPosWeather */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				98CC338A2FC8387A00AA162D /* Exceptions for "SunPosWeather" folder in "SunPosWeather" target */,
-			);
 			path = SunPosWeather;
 			sourceTree = "<group>";
 		};
@@ -346,7 +333,6 @@
 				DEVELOPMENT_TEAM = TPXR4FNVUK;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = SunPosWeather/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Sunliner;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "稜線に太陽の軌道を重ねて、太陽が山陰に入る時刻を求めるためにカメラを使用します";
@@ -385,7 +371,6 @@
 				DEVELOPMENT_TEAM = TPXR4FNVUK;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = SunPosWeather/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Sunliner;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "稜線に太陽の軌道を重ねて、太陽が山陰に入る時刻を求めるためにカメラを使用します";
