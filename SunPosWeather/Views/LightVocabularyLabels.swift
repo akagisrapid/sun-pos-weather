@@ -52,7 +52,7 @@ struct IncidenceLabel: View {
 ///
 /// **太陽が地平線下のときは何も描かない。** 直射光が無いのに「くっきりした影」と言うのは嘘になる。
 /// 雲量が nil（予報なし）では「影の出方は不明」と言う。予報が無いことを黙って快晴として
-/// 扱わない方針（CLAUDE.md「予報の『無い』を 0 と混同しない」）を、言葉の側でも守るため
+/// 扱わない方針（docs/design-notes.md「予報の『無い』を 0 と混同しない」）を、言葉の側でも守るため
 struct ShadowSharpnessLabel: View {
   let illumination: LightGeometry.Illumination
   let cloudCover: Int?

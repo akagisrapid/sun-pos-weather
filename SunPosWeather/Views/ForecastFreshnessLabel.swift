@@ -7,7 +7,7 @@ import SwiftUI
 /// 判断できない。`lastFetchedAt` はモデルには前からあったが、どの画面にも出ていなかった。
 ///
 /// **古いことを警告はしない。** 圏外で更新できない場所でも手元の予報は使えるし、
-/// 「古い＝悪い」と決めるのは使う人の判断（CLAUDE.md「設計方針: スコアを持たない」）。
+/// 「古い＝悪い」と決めるのは使う人の判断（docs/design-notes.md「設計方針: スコアを持たない」）。
 /// ここは事実を述べるだけで、キャッシュ期限を過ぎたものは色を落として目立たせる程度に留める
 struct ForecastFreshnessLabel: View {
   let lastFetchedAt: Date?
