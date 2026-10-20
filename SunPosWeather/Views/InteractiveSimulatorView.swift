@@ -457,18 +457,7 @@ struct InteractiveSimulatorView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      // 稜線の値が無い地点ではトグルを出しても切り替えられるものが無いので、
-      // 代わりに自動推定ボタンを出す
-      if hasRidgeData {
-        Toggle("稜線を考慮", isOn: $considersRidge)
-          .font(.caption2)
-          .tint(.orange)
-      } else {
-        RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
-          applyRidgeEstimate(estimate)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
+      ridgeSection
 
       // 図の中の影は「被写体の何倍か」でしか読めない。実寸で言えると、線路脇の柵や
       // ホームの縁まで影が届くかがその場で分かる。高さは仮定値なので基準も併記する
@@ -486,6 +475,52 @@ struct InteractiveSimulatorView: View {
     isFetchingWeather = true
     try? await WeatherService.refresh(spot: spot, context: modelContext)
     isFetchingWeather = false
+  }
+
+  /// 稜線の自動推定と手入力を並べる。推定は目安なので、その場で手で直せる位置に置く。
+  /// 稜線の値が無い地点ではトグルを出しても切り替えられるものが無いので出さない
+  private var ridgeSection: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if hasRidgeData {
+        Toggle("稜線を考慮", isOn: $considersRidge)
+          .font(.caption2)
+          .tint(.orange)
+      }
+      RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
+        applyRidgeEstimate(estimate)
+      }
+      ridgeStepper(String(localized: "日の出側の稜線"), elevation: \.sunriseRidgeElevation)
+      ridgeStepper(String(localized: "日の入り側の稜線"), elevation: \.sunsetRidgeElevation)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// 稜線の仰角の手入力。0 は「遮蔽なし」。範囲は自動推定の丸め（0...30）に合わせる
+  private func ridgeStepper(
+    _ label: String, elevation: ReferenceWritableKeyPath<ShootingSpot, Double>
+  ) -> some View {
+    Stepper(
+      value: Binding(
+        get: { spot[keyPath: elevation] },
+        set: {
+          spot[keyPath: elevation] = $0
+          considersRidge = true
+          if canPersistToSpot { try? modelContext.save() }
+        }),
+      in: 0...30
+    ) {
+      HStack {
+        Text(label)
+        Spacer()
+        Text(
+          spot[keyPath: elevation] > 0
+            ? String(format: "%.0f°", spot[keyPath: elevation]) : String(localized: "遮蔽なし")
+        )
+        .monospacedDigit()
+        .foregroundStyle(spot[keyPath: elevation] > 0 ? .orange : .secondary)
+      }
+      .font(.caption2)
+    }
   }
 
   /// 自動推定した稜線を地点へ反映する。覗き回すだけでは動かない進行方向・カメラ向きと違い、

@@ -33,7 +33,7 @@ Sunliner はアカウント登録を必要とせず、利用者を識別する�
 Apple が受け取った情報の扱いは Apple のプライバシーポリシー
 （https://www.apple.com/legal/privacy/）に従います。Open Topo Data への送信は、
 稜線の高さがまだ設定されていない地点の詳細画面を開いたとき、または利用者が
-「周辺の地形から自動推定」を実行したときに発生します。
+「地形から稜線を推定」を実行したときに発生します。
 
 ### 位置情報の利用
 
@@ -89,7 +89,7 @@ below. Only coordinates and dates are sent; nothing that identifies you is inclu
 Information received by Apple is handled under Apple's privacy policy
 (https://www.apple.com/legal/privacy/). Requests to Open Topo Data are made when you open
 the detail screen of a spot whose ridge elevation has not been set yet, or when you tap
-"Estimate from surrounding terrain".
+"Estimate ridges from terrain".
 
 ### Use of location
 

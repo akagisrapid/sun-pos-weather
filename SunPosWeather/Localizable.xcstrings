@@ -514,16 +514,6 @@
         }
       }
     },
-    "周辺の地形から自動推定" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimate from surrounding terrain"
-          }
-        }
-      }
-    },
     "地図" : {
       "localizations" : {
         "en" : {
@@ -750,16 +740,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear"
-          }
-        }
-      }
-    },
-    "推定値なので、現地の印象と違えば手で調整できる" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is an estimate. Adjust it if it doesn't match what you see."
           }
         }
       }
@@ -1470,6 +1450,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rename Spot"
+          }
+        }
+      }
+    },
+    "地形から稜線を推定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimate ridges from terrain"
+          }
+        }
+      }
+    },
+    "推定値なので、現地の印象と違えば下で調整できる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is an estimate. Adjust it below if it doesn't match what you see."
           }
         }
       }

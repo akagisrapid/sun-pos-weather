@@ -28,7 +28,7 @@ struct RidgeEstimateButton: View {
           } else {
             Image(systemName: "wand.and.stars")
           }
-          Text("周辺の地形から自動推定")
+          Text("地形から稜線を推定")
         }
         .font(.subheadline)
       }
@@ -39,7 +39,7 @@ struct RidgeEstimateButton: View {
           .font(.caption2)
           .foregroundStyle(.red)
       } else {
-        Text("推定値なので、現地の印象と違えば手で調整できる")
+        Text("推定値なので、現地の印象と違えば下で調整できる")
           .font(.caption2)
           .foregroundStyle(.secondary)
       }

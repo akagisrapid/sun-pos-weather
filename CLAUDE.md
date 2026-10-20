@@ -242,7 +242,7 @@ iPad も対象（`TARGETED_DEVICE_FAMILY = "1,2"`）。画面幅をそのまま�
 - **文言は日本語を原文にして `Localizable.xcstrings` に英訳を持つ**（`developmentRegion = ja`、権限文言は `InfoPlist.xcstrings`）。`Text("…")` などのリテラルは自動で対象になるが、**`String` を返すラベル（`LightGeometry` / `SunConditionCalculator` / `SpotGenre` の `label` など）は `String(localized:)` で包むこと** — 包まないと英語環境でも日本語のまま出る。語をつなぐときは部品を連結せず文全体を 1 キーにする（語順が言語で変わる）。日付は `DateFormatter.dateFormat` や `ja_JP` 固定をやめ、`Date.FormatStyle` / `shortMonthSymbols` で端末の言語に従わせる。時刻も `"%02d:%02d"` で組まず `Date.shortTime(in:)` を通す（英語の 12 時間制と混ざると同じ画面に「16:49」と「4:49 PM」が並ぶ）。長さは `Double.lengthText()`（影・高さ、米英はフィート）/ `distanceText()`（視程、米国はマイル）で出し、`" m"` を文字列に埋め込まない。テストは日本語の文言を検証しているので `-testLanguage ja -testRegion JP` 付きで走らせる（CI も同じ）
 - **日付・時刻は地点の現地タイムゾーンで数える**（`ShootingSpot.timeZoneIdentifier` → `spot.timeZone` / `spot.calendar`）。値は `MKReverseGeocodingRequest` で引き（`TimeZoneLookup`）、nil の間は端末のタイムゾーンで代用する。旧地点は一覧の同期・地図での選択・統合画面を開いたときに埋まる。`SolarCalculator.sunTimes` / `goldenHourWindows` / `dayTrack` の `timeZone` にデフォルトは付けていない（端末基準で「その日」を区切ると、時差のある地点で前日の日の入りを拾う）。**新しく日付・時刻を扱うときに `Calendar.current` や `formatted(date:time:)` を直接使わないこと**。一覧（`SpotListView`）は基準日時の壁時計を各地点の現地時刻として読む（同じ瞬間で並べると夕方の地点と深夜の地点を比べることになる）。`RidgeCaptureView` だけは現在地で使う画面なので `.current` のままでよい
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある
-- 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替え、`LightGeometry.isOccludedByRidge` が日中の任意時刻へ同じ値を広げる（詳細は上記「稜線遮蔽は日中にも効く」）。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `InteractiveSimulatorView` の `RidgeEstimateButton` で `TerrainElevationService` による自動推定値を流し込む（手入力の UI は無い）。推定は既存値をそのまま上書きするだけで別枠の「確定値」は持たない。
+- 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替え、`LightGeometry.isOccludedByRidge` が日中の任意時刻へ同じ値を広げる（詳細は上記「稜線遮蔽は日中にも効く」）。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `InteractiveSimulatorView` の稜線欄で、`RidgeEstimateButton`（`TerrainElevationService` による自動推定）か、その下のステッパーでの手入力で入れる。推定は既存値をそのまま上書きするだけで別枠の「確定値」は持たない。
 
 #### 稜線をカメラで取る（`RidgeCaptureView`）
 
@@ -251,7 +251,7 @@ iPad も対象（`TARGETED_DEVICE_FAMILY = "1,2"`）。画面幅をそのまま�
 
 - **地点の登録を前提にしない。** 現在地（`CLLocationUpdate.liveUpdates()` の最初の測位）と
   その日の軌道だけで答えは出る。**結果も地点に保存しない** — 保存先を持たせると「どの地点の
-  稜線か」を選ばせることになり、登録を挟まない利点が消える。
+  稜線か」を選ばせることになり、登録を挟まない利点が消える。地点に残したい場合は、表示された仰角を `InteractiveSimulatorView` の稜線欄へ手で入れる
 - **稜線をなぞらせない・エッジ検出もしない。** 欲しいのは交点 1 点の仰角だけで、稜線の形は
   日の出側・日の入り側それぞれ 1 つの時刻を出すには要らない。逆光でつぶれ雲や霞で切れる
   自動抽出を下書きに使っても、実装がもう 1 つ増えるだけ
