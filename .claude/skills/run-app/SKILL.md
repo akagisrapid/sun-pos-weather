@@ -136,7 +136,7 @@ done
 
 ## 5. テスト実行の落とし穴
 
-CLAUDE.md に載っている `-destination 'generic/platform=iOS Simulator'` は**テストでは動かない**（`Tests must be run on a concrete device`）。具体デバイスを指定する:
+`-destination 'generic/platform=iOS Simulator'` は**テストでは動かない**（`Tests must be run on a concrete device`）。具体デバイスを指定する:
 
 ```bash
 xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather \
