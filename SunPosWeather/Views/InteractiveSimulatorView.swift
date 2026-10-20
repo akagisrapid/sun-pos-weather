@@ -29,13 +29,12 @@ struct InteractiveSimulatorView: View {
   @State private var selectedHour: Double
   @State private var mapPosition: MapCameraPosition
   @State private var isPlaying = false
-  @State private var showEditPanel = false
+  @State private var showRenameAlert = false
+  @State private var editName = ""
   @State private var showDeleteConfirm = false
   /// 画面を開いたあとにこの画面自体から保存した場合、`spot.modelContext` の更新を
   /// SwiftUI が追跡しない可能性があるため、保存済みかどうかはこのフラグで明示的に持つ
   @State private var isSaved: Bool
-  @State private var editSubjectAzimuth: Double = 0
-  @State private var editCameraAzimuth: Double?
   @State private var isFetchingWeather = false
 
   /// 3D で見ている方向。**これがそのままカメラ向きの定義**で、俯瞰図のカメラ位置と
@@ -144,7 +143,7 @@ struct InteractiveSimulatorView: View {
 
   /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める。
   /// `considersRidge` と稜線の値そのものも含めるのは、`sunTimes`（recomputeDay 内で計算・
-  /// キャッシュしている）がトグルの切り替えや自動推定・編集パネルでの変更を拾わず、
+  /// キャッシュしている）がトグルの切り替えや自動推定での変更を拾わず、
   /// 古い日の出入り時刻のまま残ってしまうため
   private var dayKey: String {
     "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))"
@@ -285,15 +284,12 @@ struct InteractiveSimulatorView: View {
           .foregroundStyle(.orange)
         }
       }
-      // 保存前のプレビュー地点には出さない。「削除」を持つこのパネルを開けてしまうと、
-      // 未登録（spot.modelContext == nil）を「削除された」と区別できず、閉じただけで
-      // この画面ごと dismiss してしまう（下の sheet の onDismiss 参照）
+      // 保存前のプレビュー地点には出さない（名前は保存時に採番される）
       if canPersistToSpot {
         ToolbarItem(placement: .navigationBarTrailing) {
           Button {
-            editSubjectAzimuth = spot.subjectAzimuth
-            editCameraAzimuth = spot.cameraAzimuth
-            showEditPanel = true
+            editName = spot.name
+            showRenameAlert = true
           } label: {
             Label("編集", systemImage: "pencil")
           }
@@ -322,31 +318,16 @@ struct InteractiveSimulatorView: View {
     .task { await resolveTimeZone() }
     .task { await autoEstimateRidgeIfNeeded() }
     .task(id: isPlaying) { await runPlayback() }
-    .sheet(
-      isPresented: $showEditPanel,
-      onDismiss: {
-        // 編集パネルで地点が削除された場合、この画面も存在しない地点を指しているので閉じる
-        guard spot.modelContext != nil else {
-          dismiss()
-          return
-        }
-        // 編集パネルはこの画面の subjectAzimuth / viewAzimuth とは別に自分の値を持つので、
-        // 保存された内容をこの画面の探索状態へ反映する（反映しないと保存直後の画面が古いまま）
-        subjectAzimuth = spot.subjectAzimuth
-        if let saved = spot.cameraAzimuth { viewAzimuth = saved }
+    // 向きとジャンルはこの画面で直接変えられ、稜線は自動推定されるので、編集は名前だけ
+    .alert("地点名を編集", isPresented: $showRenameAlert) {
+      TextField("地点名", text: $editName)
+      Button("キャンセル", role: .cancel) {}
+      Button("保存") {
+        let trimmed = editName.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        spot.name = trimmed
+        try? modelContext.save()
       }
-    ) {
-      NavigationStack {
-        SpotDirectionEditPanel(
-          spot: spot,
-          subjectAzimuth: $editSubjectAzimuth,
-          cameraAzimuth: $editCameraAzimuth
-        )
-      }
-      .presentationDetents([.height(340), .large])
-      .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
-      .presentationDragIndicator(.visible)
-      .presentationBackground(.regularMaterial)
     }
     .confirmationDialog(
       "「\(spot.name)」を削除しますか？", isPresented: $showDeleteConfirm, titleVisibility: .visible
@@ -477,7 +458,7 @@ struct InteractiveSimulatorView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       // 稜線の値が無い地点ではトグルを出しても切り替えられるものが無いので、
-      // 代わりに自動推定ボタンを出す（編集パネルを開かなくてもここから稜線を決められる）
+      // 代わりに自動推定ボタンを出す
       if hasRidgeData {
         Toggle("稜線を考慮", isOn: $considersRidge)
           .font(.caption2)
