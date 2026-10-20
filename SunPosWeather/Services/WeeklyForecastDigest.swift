@@ -2,7 +2,7 @@ import Foundation
 
 /// 1日分の予報を1行に畳んだ要約。地点を「探している」段階で、日ごとの当たりを付けるためのもの。
 ///
-/// 値がすべて Optional なのは、予報の無い日を 0 と混同しないため（CLAUDE.md
+/// 値がすべて Optional なのは、予報の無い日を 0 と混同しないため（docs/design-notes.md
 /// 「予報の『無い』を 0 と混同しない」）。7日先の翌日以降は行そのものが作られない
 struct DailyForecastSummary: Identifiable {
   var id: Date { day }

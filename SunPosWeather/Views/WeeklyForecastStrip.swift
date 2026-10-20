@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// 数字は日中平均の雲量と最大降水確率で、**良し悪しの並べ替えはしない**。
 /// 曇りを狙う人も薄曇りを狙う人もいるので、順位を付けた時点で誰かを誤誘導する
-/// （CLAUDE.md「設計方針: スコアを持たない」）
+/// （docs/design-notes.md「設計方針: スコアを持たない」）
 struct WeeklyForecastStrip: View {
   let summaries: [DailyForecastSummary]
   @Binding var selectedDay: Date
