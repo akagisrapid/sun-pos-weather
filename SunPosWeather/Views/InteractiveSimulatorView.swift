@@ -243,6 +243,24 @@ struct InteractiveSimulatorView: View {
   /// そのまま spot に書き込んでよい（地点として保存すれば一緒に引き継がれる）
   private var canPersistToSpot: Bool { isSaved }
 
+  private var weeklySummaries: [DailyForecastSummary] {
+    WeeklyForecastDigest.summaries(
+      from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude,
+      calendar: spot.calendar)
+  }
+
+  /// 週間予報のチップ用。この画面は日付を年・月・日の3つで持つので、Date との間を橋渡しする
+  private var selectedDayBinding: Binding<Date> {
+    Binding(
+      get: { dayStart },
+      set: { day in
+        let cal = spot.calendar
+        selectedYear = cal.component(.year, from: day)
+        selectedMonth = cal.component(.month, from: day)
+        selectedDay = cal.component(.day, from: day)
+      })
+  }
+
   private var subjectEndCoord: CLLocationCoordinate2D {
     spotCoord.offset(bearing: subjectAzimuth, meters: 280)
   }
@@ -257,6 +275,13 @@ struct InteractiveSimulatorView: View {
         // 進行方向は光の当たり方の前提になるので、画面を開いたらまずここで決めさせる
         subjectDirectionSection
         sceneSection
+        // 地図のカードと同じ週間予報。チップで日付を切り替えると画面全体がその日になる
+        if !weeklySummaries.isEmpty {
+          WeeklyForecastStrip(
+            summaries: weeklySummaries, selectedDay: selectedDayBinding, calendar: spot.calendar
+          )
+          .padding(.horizontal)
+        }
         summarySection
         // 軸を持つジャンルでは地図は進行方向のアコーディオンの中にある
         if spot.genre.subjectAxisLabel == nil {
