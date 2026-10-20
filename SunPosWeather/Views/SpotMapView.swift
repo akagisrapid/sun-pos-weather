@@ -209,7 +209,10 @@ struct SpotMapView: View {
   /// 探索中にシミュレーターで決めた進行方向（`subjectAzimuth`）や、取得済みの予報がそのまま
   /// 引き継がれる（作り直すと両方とも既定値・空に戻ってしまう）
   private func quickSave(_ spot: ShootingSpot) {
-    spot.name = String(localized: "地点\(spots.count + 1)")
+    // プレビュー中に名前を付けていればそれを使い、付けていなければ採番する
+    if spot.name == String(localized: "地点プレビュー") {
+      spot.name = String(localized: "地点\(spots.count + 1)")
+    }
     spot.timeZoneIdentifier = spot.timeZoneIdentifier ?? previewTimeZone?.identifier
     modelContext.insert(spot)
     for forecast in spot.forecasts {

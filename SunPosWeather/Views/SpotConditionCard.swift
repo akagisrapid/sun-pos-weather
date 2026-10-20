@@ -29,6 +29,8 @@ struct SpotConditionCard: View {
   @State private var previewSpot: ShootingSpot?
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
+  @State private var showRenameAlert = false
+  @State private var editName = ""
 
   private var calendar: Calendar { .current(in: timeZone) }
 
@@ -228,13 +230,30 @@ struct SpotConditionCard: View {
       case .spot(let spot):
         Image(systemName: spot.genre.icon)
           .foregroundStyle(.secondary)
-        Text(spot.name)
-          .font(.headline)
       case .coordinate:
         Image(systemName: "mappin.circle")
           .foregroundStyle(.secondary)
-        Text("地点プレビュー")
-          .font(.headline)
+      }
+      // 名前をタップして変える。未登録の座標でも previewSpot に付けておけば保存時に引き継がれる
+      Button {
+        editName = simulatorSpot?.name ?? ""
+        showRenameAlert = true
+      } label: {
+        HStack(spacing: 4) {
+          Text(simulatorSpot?.name ?? String(localized: "地点プレビュー"))
+            .font(.headline)
+            .lineLimit(1)
+          Image(systemName: "pencil")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .tint(.primary)
+      .disabled(simulatorSpot == nil)
+      .alert("地点名を編集", isPresented: $showRenameAlert) {
+        TextField("地点名", text: $editName)
+        Button("キャンセル", role: .cancel) {}
+        Button("保存") { rename() }
       }
 
       Spacer()
@@ -279,6 +298,14 @@ struct SpotConditionCard: View {
           .foregroundStyle(.secondary)
       }
     }
+  }
+
+  private func rename() {
+    let trimmed = editName.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty, let spot = simulatorSpot else { return }
+    spot.name = trimmed
+    // 未登録の previewSpot は SwiftData に無いので保存しない（保存ボタンで名前ごと登録される）
+    if spot.modelContext != nil { try? modelContext.save() }
   }
 
   private func isStale(_ spot: ShootingSpot) -> Bool {
