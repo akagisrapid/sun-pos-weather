@@ -77,7 +77,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 - `WeatherService` は**取得に成功してから**既存の forecasts を差し替える（圏外で予報を消さない）。保存は `store(_:into:context:)` に集約する
 - `previewForecast` が返す `fetchedAt` はキャッシュした時刻にする（呼び出した時刻にしない）
 - `SpotConditionCard` の `previewSpot` は既存のインスタンスを必ず再利用する（`previewSpot ?? ShootingSpot(...)`）。作り直すと探索した進行方向が消える
-- 地形推定（`TerrainElevationService`）は失敗しても既存値を変えない。推定値はスライダーへの目安で、別枠の確定値にしない
+- 地形推定（`TerrainElevationService`）は失敗しても既存値を変えない。推定値は「稜線の微調整」で直せる目安で、別枠の確定値にしない
 
 ### 日付・時刻・ローカライズ
 - 日付・時刻は地点の現地タイムゾーン（`spot.timeZone` / `spot.calendar`）で数える。`Calendar.current` や `formatted(date:time:)` を直接使わない。例外は `RidgeCaptureView`（現在地で使う画面）だけ

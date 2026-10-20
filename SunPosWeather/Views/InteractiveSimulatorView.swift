@@ -29,13 +29,12 @@ struct InteractiveSimulatorView: View {
   @State private var selectedHour: Double
   @State private var mapPosition: MapCameraPosition
   @State private var isPlaying = false
-  @State private var showEditPanel = false
+  @State private var showRenameAlert = false
+  @State private var editName = ""
   @State private var showDeleteConfirm = false
   /// 画面を開いたあとにこの画面自体から保存した場合、`spot.modelContext` の更新を
   /// SwiftUI が追跡しない可能性があるため、保存済みかどうかはこのフラグで明示的に持つ
   @State private var isSaved: Bool
-  @State private var editSubjectAzimuth: Double = 0
-  @State private var editCameraAzimuth: Double?
   @State private var isFetchingWeather = false
 
   /// 3D で見ている方向。**これがそのままカメラ向きの定義**で、俯瞰図のカメラ位置と
@@ -71,6 +70,9 @@ struct InteractiveSimulatorView: View {
   /// 下部の雲量チャート（と入射区分の文言）を出すか。畳むと日付と時刻スライダーだけになり、
   /// 上の 3D と俯瞰図を広く見られる。時刻は畳んでもスライダーで同じように動かせる
   @State private var isChartExpanded = true
+
+  /// 稜線の手入力（ステッパー）のアコーディオン。ふだんは自動推定で足りるので閉じて始める
+  @State private var isRidgeAdjustExpanded = false
 
   /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
   /// 計算し直していると、自動再生が目に見えて重くなる
@@ -144,7 +146,7 @@ struct InteractiveSimulatorView: View {
 
   /// 日別の再計算をやり直す条件。予報の取得が後から完了した場合も拾えるよう件数を含める。
   /// `considersRidge` と稜線の値そのものも含めるのは、`sunTimes`（recomputeDay 内で計算・
-  /// キャッシュしている）がトグルの切り替えや自動推定・編集パネルでの変更を拾わず、
+  /// キャッシュしている）がトグルの切り替えや自動推定での変更を拾わず、
   /// 古い日の出入り時刻のまま残ってしまうため
   private var dayKey: String {
     "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))"
@@ -285,15 +287,12 @@ struct InteractiveSimulatorView: View {
           .foregroundStyle(.orange)
         }
       }
-      // 保存前のプレビュー地点には出さない。「削除」を持つこのパネルを開けてしまうと、
-      // 未登録（spot.modelContext == nil）を「削除された」と区別できず、閉じただけで
-      // この画面ごと dismiss してしまう（下の sheet の onDismiss 参照）
+      // 保存前のプレビュー地点には出さない（名前は保存時に採番される）
       if canPersistToSpot {
         ToolbarItem(placement: .navigationBarTrailing) {
           Button {
-            editSubjectAzimuth = spot.subjectAzimuth
-            editCameraAzimuth = spot.cameraAzimuth
-            showEditPanel = true
+            editName = spot.name
+            showRenameAlert = true
           } label: {
             Label("編集", systemImage: "pencil")
           }
@@ -322,31 +321,16 @@ struct InteractiveSimulatorView: View {
     .task { await resolveTimeZone() }
     .task { await autoEstimateRidgeIfNeeded() }
     .task(id: isPlaying) { await runPlayback() }
-    .sheet(
-      isPresented: $showEditPanel,
-      onDismiss: {
-        // 編集パネルで地点が削除された場合、この画面も存在しない地点を指しているので閉じる
-        guard spot.modelContext != nil else {
-          dismiss()
-          return
-        }
-        // 編集パネルはこの画面の subjectAzimuth / viewAzimuth とは別に自分の値を持つので、
-        // 保存された内容をこの画面の探索状態へ反映する（反映しないと保存直後の画面が古いまま）
-        subjectAzimuth = spot.subjectAzimuth
-        if let saved = spot.cameraAzimuth { viewAzimuth = saved }
+    // 向きとジャンルはこの画面で直接変えられ、稜線は自動推定されるので、編集は名前だけ
+    .alert("地点名を編集", isPresented: $showRenameAlert) {
+      TextField("地点名", text: $editName)
+      Button("キャンセル", role: .cancel) {}
+      Button("保存") {
+        let trimmed = editName.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        spot.name = trimmed
+        try? modelContext.save()
       }
-    ) {
-      NavigationStack {
-        SpotDirectionEditPanel(
-          spot: spot,
-          subjectAzimuth: $editSubjectAzimuth,
-          cameraAzimuth: $editCameraAzimuth
-        )
-      }
-      .presentationDetents([.height(340), .large])
-      .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
-      .presentationDragIndicator(.visible)
-      .presentationBackground(.regularMaterial)
     }
     .confirmationDialog(
       "「\(spot.name)」を削除しますか？", isPresented: $showDeleteConfirm, titleVisibility: .visible
@@ -476,18 +460,7 @@ struct InteractiveSimulatorView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      // 稜線の値が無い地点ではトグルを出しても切り替えられるものが無いので、
-      // 代わりに自動推定ボタンを出す（編集パネルを開かなくてもここから稜線を決められる）
-      if hasRidgeData {
-        Toggle("稜線を考慮", isOn: $considersRidge)
-          .font(.caption2)
-          .tint(.orange)
-      } else {
-        RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
-          applyRidgeEstimate(estimate)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
+      ridgeSection
 
       // 図の中の影は「被写体の何倍か」でしか読めない。実寸で言えると、線路脇の柵や
       // ホームの縁まで影が届くかがその場で分かる。高さは仮定値なので基準も併記する
@@ -505,6 +478,58 @@ struct InteractiveSimulatorView: View {
     isFetchingWeather = true
     try? await WeatherService.refresh(spot: spot, context: modelContext)
     isFetchingWeather = false
+  }
+
+  /// 稜線の自動推定と手入力を並べる。推定は目安なので、その場で手で直せる位置に置く。
+  /// 稜線の値が無い地点ではトグルを出しても切り替えられるものが無いので出さない
+  private var ridgeSection: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if hasRidgeData {
+        Toggle("稜線を考慮", isOn: $considersRidge)
+          .font(.caption2)
+          .tint(.orange)
+      }
+      RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
+        applyRidgeEstimate(estimate)
+      }
+      DisclosureGroup(isExpanded: $isRidgeAdjustExpanded) {
+        ridgeStepper(String(localized: "日の出側の稜線"), elevation: \.sunriseRidgeElevation)
+        ridgeStepper(String(localized: "日の入り側の稜線"), elevation: \.sunsetRidgeElevation)
+      } label: {
+        Text("稜線の微調整")
+          .font(.caption2)
+      }
+      .tint(.orange)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// 稜線の仰角の手入力。0 は「遮蔽なし」。範囲は自動推定の丸め（0...30）に合わせる
+  private func ridgeStepper(
+    _ label: String, elevation: ReferenceWritableKeyPath<ShootingSpot, Double>
+  ) -> some View {
+    Stepper(
+      value: Binding(
+        get: { spot[keyPath: elevation] },
+        set: {
+          spot[keyPath: elevation] = $0
+          considersRidge = true
+          if canPersistToSpot { try? modelContext.save() }
+        }),
+      in: 0...30
+    ) {
+      HStack {
+        Text(label)
+        Spacer()
+        Text(
+          spot[keyPath: elevation] > 0
+            ? String(format: "%.0f°", spot[keyPath: elevation]) : String(localized: "遮蔽なし")
+        )
+        .monospacedDigit()
+        .foregroundStyle(spot[keyPath: elevation] > 0 ? .orange : .secondary)
+      }
+      .font(.caption2)
+    }
   }
 
   /// 自動推定した稜線を地点へ反映する。覗き回すだけでは動かない進行方向・カメラ向きと違い、

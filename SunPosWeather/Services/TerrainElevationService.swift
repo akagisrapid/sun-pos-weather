@@ -6,7 +6,7 @@ import Foundation
 /// Apple のフレームワークには任意地点の標高を取る API が無いため、公開の地形標高 API
 /// （Open Topo Data、SRTM 90m）を使う。WeatherKit と同じく API キーは要らないが、
 /// サードパーティの無料公開インスタンスなので不安定・低速なことがある — 失敗しても
-/// 呼び出し側の既存の値は変えない（`SpotDirectionEditPanel` が失敗をエラー文言で示すだけに留める）。
+/// 呼び出し側の既存の値は変えない（`RidgeEstimateButton` が失敗をエラー文言で示すだけに留める）。
 /// SRTM は南北緯60度あたりより極寄りの地域を覆っていないため、該当する地点は
 /// 標高が得られず（`elevation: null`）サンプルから除外される
 ///

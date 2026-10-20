@@ -3,7 +3,7 @@ import SwiftUI
 /// 周辺の地形から稜線の仰角を自動推定するボタン。現地で見た目測するしかなかった
 /// 「稜線の高さ」を、行ったことのない地点でも下調べできるようにする。
 ///
-/// 結果をどこへ反映するか（編集パネルのスライダー／地点そのもの）は呼び出し側に委ねる
+/// 結果をどこへ反映するかは呼び出し側に委ねる
 /// （`onEstimate`）。推定はあくまで目安なので、別枠の「確定値」にはせず、
 /// 呼び出し側がそのまま既存の編集可能な値へ流し込む。
 ///
@@ -28,7 +28,7 @@ struct RidgeEstimateButton: View {
           } else {
             Image(systemName: "wand.and.stars")
           }
-          Text("周辺の地形から自動推定")
+          Text("地形から稜線を推定")
         }
         .font(.subheadline)
       }
@@ -39,7 +39,7 @@ struct RidgeEstimateButton: View {
           .font(.caption2)
           .foregroundStyle(.red)
       } else {
-        Text("推定値なので、現地の印象と違えば手で調整できる")
+        Text("推定値なので、現地の印象と違えば下で調整できる")
           .font(.caption2)
           .foregroundStyle(.secondary)
       }

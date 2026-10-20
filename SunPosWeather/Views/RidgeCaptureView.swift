@@ -94,7 +94,6 @@ struct RidgeCaptureView: View {
   }
 
   /// 時刻は軌道上にプロットするので、ここでは繰り返さない。
-  /// 度数だけ出すのは、地点に残したいときに編集パネルのスライダーへ手で写せるようにするため
   private var statusText: String {
     if locationFailed { return String(localized: "現在地を取得できませんでした") }
     guard coordinate != nil else { return String(localized: "現在地を取得しています…") }
