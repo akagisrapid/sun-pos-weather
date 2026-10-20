@@ -49,7 +49,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 
 ### 光の表現は1か所で決める
 - 雲量・稜線による光の強さと影の区分は `LightGeometry`（`directSunFraction` / `shadowSharpness` / `isOccludedByRidge` / `clarity`）に集約する。2D・3D・文言で別々の数値や判定を持たせない →「雲量は『光の絵』そのものを変える」「稜線遮蔽は日中にも効く」
-- 光の言葉（「順光 ・ くっきりした影」など）は `LightGeometry` から取る。一覧行・俯瞰図・3D で別の言い回しを作らない。太陽が地平線下のときは影の話をしない
+- 光の言葉（「順光 ・ くっきりした影」など）は `LightGeometry` から取る。統合画面の文言・俯瞰図・3D で別の言い回しを作らない。太陽が地平線下のときは影の話をしない
 - 俯瞰図の4つの手がかり（空の色・面の明暗・影・平行光線）は、どれか1つでも外すと読めなくなる →「光の向きは『4つの手がかり』を重ねて伝える」
 - `SimulatorCanvas(cloudCover:)` と `TrainSceneBuilder.buildScene(genre:)` にデフォルト値を付けない（渡し忘れで快晴の絵や、風景に列車を描くのを防ぐ）
 - 雲量の描画を変えたら、`SimulatorCanvas.swift` 末尾の `#Preview「雲量による見え方の違い」` で確認する
@@ -97,7 +97,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 
 - `Models/` — `ShootingSpot`（地点）、`HourlyForecast`（1時間ごとの予報）、`SpotGenre`（ジャンルごとの UI 分岐。`subjectAxisLabel == nil` はその UI を出さない契約）
 - `Services/` — `SolarCalculator`（太陽位置・日の出入り）、`WeatherService`（WeatherKit）、`SunConditionCalculator`（太陽位置と予報の突き合わせ）、`LightGeometry`（光の区分と強さ）、`SunLightTransform`（方位と 3D 座標の橋渡し）、`TrainSceneBuilder`（ジャンル別の 3D シーン）、`TerrainElevationService`（稜線の自動推定）ほか
-- `Views/` — タブは `SpotMapView`（地図）/ `SpotListView`（一覧＝比較）/ `RidgeCaptureView`（稜線、AR・実機のみ）。地点の詳細は `InteractiveSimulatorView`
+- `Views/` — タブは `SpotMapView`（地図）/ `SpotListView`（一覧。タップで地図の地点へ）/ `RidgeCaptureView`（稜線、AR・実機のみ）。地点の詳細は `InteractiveSimulatorView`
 
 ## Notes
 

@@ -28,7 +28,7 @@
 | ファイル | 役割 |
 |---------|------|
 | `Services/SolarCalculator.swift` | NOAA 算法で太陽の方位角・仰角を計算。UTC 入力、`SolarPosition(azimuth:elevation:)` を返す。加えて `sunTimes(...)`（日の出・日の入り、二分法 `refineCrossing` で精緻化、白夜・極夜は nil）と `goldenHourWindows(...minElevation:maxElevation:)`（仰角の窓を 10 分刻みで走査。上下限が引数なので**負の仰角を渡せば薄明の窓も算出できる**） |
-| `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）と `syncAll`（複数地点を最大3並列、`cacheInterval` 判定つき、失敗地点を `[UUID: Error]` で返す）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `(fetchedAt, samples)` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする（`fetchedAt` はキャッシュ当時の時刻。呼び出し時刻を返すと1時間前のキャッシュを「たった今取得」と表示してしまう）。取得結果の書き込みは `store(_:into:context:)` に集約してあり、保存項目が増えたときに `refresh` と `syncAll` の片方だけ取りこぼすことがない |
+| `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `(fetchedAt, samples)` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする（`fetchedAt` はキャッシュ当時の時刻。呼び出し時刻を返すと1時間前のキャッシュを「たった今取得」と表示してしまう）。取得結果の書き込みは `store(_:into:context:)` に集約してある |
 | `Services/ForecastCondition.swift` | 保存した WeatherKit の天気コード（rawValue）を表示用に戻す。文言は Apple のローカライズをそのまま使う（約40ケースを自前で和訳すると WeatherKit の追加に追従できず、同じ天気を別の言葉で呼ぶことになる） |
 | `Services/WeeklyForecastDigest.swift` | 時間別の予報を**日中（日の出〜日の入り）だけ**で日ごとに畳む。雲量は平均、降水確率は最大（平均だと「夕方だけ強く降る」日が均されて消える）。日中の予報が無い日はその日の全予報にフォールバックする |
 | `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `interpolatedForecast`（前後1時間の線形補間、届かなければ `nearestForecast`）で解決する |
@@ -113,7 +113,7 @@
 ContentView (TabView)
 ├── SpotMapView                MapKit地図。タップで下部に SpotConditionCard を表示。太陽の方位を地図上に線で描画
 │   └── SpotConditionCard      日時選択＋SunConditionSummaryBar。タップ座標の即時保存（quickSave）もここ
-├── SpotListView               地点一覧。先頭で日時を選び、**全地点を同じ日時で並べる**（＝地点の比較を兼ねる）
+├── SpotListView               地点一覧（名前と座標だけ）。行をタップすると地図タブに切り替えてその地点を開く（`ContentView` の `spotToShow` 経由）
 │   └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面。地点の「詳細画面」を兼ねる
 │       ├── SpotDirectionEditPanel 地点名/ジャンル/被写体軸/カメラ方向＋稜線の編集パネル（sheet）
 │       └── YearlyLightView    月 × 時刻で入射区分を敷いた年間グリッド（push）。「いつ行くか」を季節の軸で見る
@@ -131,7 +131,7 @@ ContentView (TabView)
 └── Train3DScene               被写体への光の当たり方を見る RealityKit シーン（画面ではなくシーン）。カメラは自前で持ち、視点方位を Binding で外に出す
 ```
 
-- `SimulatorCanvas`（`Views/SimulatorCanvas.swift`）は `SpotListView` / `InteractiveSimulatorView` の2箇所から使う
+- `SimulatorCanvas`（`Views/SimulatorCanvas.swift`）は `InteractiveSimulatorView` から使う
 - 被写体の進行方向（`subjectAzimuth`）を決める場は `InteractiveSimulatorView` の1本の時間軸に一本化してある（かつては別 sheet の `TrainLight3DSimulatorView` が独自に持っていたが、1日の推移を見ながら向きを試せた方が実用的なので統合した）。度数のスライダーだけでは実際の線路・滑走路がどちらを向いているか分からないため、進行方向スライダーの直下（同じアコーディオン `isDirectionExpanded` の中。保存前のプレビュー地点では開いて、保存済み地点では閉じて始まる — 向きは最初に一度決めれば済み、閉じれば 3D と俯瞰図がすぐ見える。軸を持たないジャンルでは地図は単独で置く）の `mapSection` を `MapReader` でタップ位置→座標に変換し（`SpotMapView` と同じ変換手段）、`spotCoord.bearing(to:)`（`Extensions.swift`）で方位を出して地図をタップするだけで進行方向を設定できるようにしてある。ロックや明示の保存ボタンは無く、スライダーのドラッグ終了時・地図タップ時に即 `spot.subjectAzimuth` へ書き込む（`saveSubjectAzimuth()`。保存済み地点ならその場で `modelContext.save()`）。保存前のプレビュー地点ではその値がその後の「保存」で地点ごと引き継がれる
 - `Train3DScene` を画面から切り出してあるのは、RealityKit のシーン構築・更新ロジックと SwiftUI の画面構成を分けるため
 
@@ -141,7 +141,7 @@ ContentView (TabView)
 
 このため「日 × 時刻」で光の向きを面に並べても、色は列ごとに一定になり、実際に日ごとに変わるのは雲量だけになる。それは `WeeklyForecastStrip` がすでに見せているもので、7日×時刻グリッド（E-2）は事実上その焼き直しだった。**作る前に検算すること。**
 
-同じ理由で比較タブも廃止した。行の中身が一覧とほぼ同じで、違いは日時を指定できることだけだったため、`SpotListView` の先頭に日時のピッカーを置いて一覧そのものを比較にしてある。
+同じ理由で比較タブも廃止した。その後、一覧に置いていた日時ピッカーと光・天気の表示もやめ、一覧は地図で地点を開くための入口だけにした（光と天気は地図のカードと詳細画面で見る）。
 
 日をまたぐ比較に意味が出るのは**月・季節の単位**（順光が来る時期が変わる）。それが `YearlyLightView`（縦＝12か月・代表日は各月15日、横＝0〜24時、色＝入射区分）で、`SunConditionCalculator.monthlyIncidenceWindows` が `incidenceWindows` を月ごとに回すだけの実装になっている。**雲量は載せない**（予報が7日分しか無いから、ではなく、光の向きは天気と無関係に決まるから）。
 
@@ -212,7 +212,7 @@ iPad も対象（`TARGETED_DEVICE_FAMILY = "1,2"`）。画面幅をそのまま�
 - 任意データ（稜線値など）に依存する新しいトグル・コントロールはデータが無くても**隠さず非活性表示**にする。隠すと機能が存在すること自体をシミュレータで確認できなくなる
 - 地点登録は「地図タップ → 保存」の即時作成のみ（`SpotMapView.quickSave`）。保存対象は `SpotConditionCard` がタップ直後に作る未登録の仮 spot（`previewSpot`、`modelContext` 未登録）そのものなので、`InteractiveSimulatorView` で探索した進行方向や取得済みの予報もそのまま引き継がれる。名前は「地点N」、ジャンルは `railway` 固定で作られ、後から `SpotDirectionEditPanel` で編集する。**`previewSpot` は既存インスタンスがあれば必ず再利用する**こと（`previewSpot ?? ShootingSpot(...)`）。`.task(id: preview.id)` は `id` が変わらなくても、詳細画面へ push → pop して `SpotConditionCard` が再表示されるたびに再実行されるため、無条件に作り直すと `InteractiveSimulatorView` で設定した進行方向がそのたびに消える（実機で再現確認済み）
 - **文言は日本語を原文にして `Localizable.xcstrings` に英訳を持つ**（`developmentRegion = ja`、権限文言は `InfoPlist.xcstrings`）。`Text("…")` などのリテラルは自動で対象になるが、**`String` を返すラベル（`LightGeometry` / `SunConditionCalculator` / `SpotGenre` の `label` など）は `String(localized:)` で包むこと** — 包まないと英語環境でも日本語のまま出る。語をつなぐときは部品を連結せず文全体を 1 キーにする（語順が言語で変わる）。日付は `DateFormatter.dateFormat` や `ja_JP` 固定をやめ、`Date.FormatStyle` / `shortMonthSymbols` で端末の言語に従わせる。時刻も `"%02d:%02d"` で組まず `Date.shortTime(in:)` を通す（英語の 12 時間制と混ざると同じ画面に「16:49」と「4:49 PM」が並ぶ）。長さは `Double.lengthText()`（影・高さ、米英はフィート）/ `distanceText()`（視程、米国はマイル）で出し、`" m"` を文字列に埋め込まない。テストは日本語の文言を検証しているので `-testLanguage ja -testRegion JP` 付きで走らせる（CI も同じ）
-- **日付・時刻は地点の現地タイムゾーンで数える**（`ShootingSpot.timeZoneIdentifier` → `spot.timeZone` / `spot.calendar`）。値は `MKReverseGeocodingRequest` で引き（`TimeZoneLookup`）、nil の間は端末のタイムゾーンで代用する。旧地点は一覧の同期・地図での選択・統合画面を開いたときに埋まる。`SolarCalculator.sunTimes` / `goldenHourWindows` / `dayTrack` の `timeZone` にデフォルトは付けていない（端末基準で「その日」を区切ると、時差のある地点で前日の日の入りを拾う）。**新しく日付・時刻を扱うときに `Calendar.current` や `formatted(date:time:)` を直接使わないこと**。一覧（`SpotListView`）は基準日時の壁時計を各地点の現地時刻として読む（同じ瞬間で並べると夕方の地点と深夜の地点を比べることになる）。`RidgeCaptureView` だけは現在地で使う画面なので `.current` のままでよい
+- **日付・時刻は地点の現地タイムゾーンで数える**（`ShootingSpot.timeZoneIdentifier` → `spot.timeZone` / `spot.calendar`）。値は `MKReverseGeocodingRequest` で引き（`TimeZoneLookup`）、nil の間は端末のタイムゾーンで代用する。旧地点は地図での選択・統合画面を開いたときに埋まる。`SolarCalculator.sunTimes` / `goldenHourWindows` / `dayTrack` の `timeZone` にデフォルトは付けていない（端末基準で「その日」を区切ると、時差のある地点で前日の日の入りを拾う）。**新しく日付・時刻を扱うときに `Calendar.current` や `formatted(date:time:)` を直接使わないこと**。`RidgeCaptureView` だけは現在地で使う画面なので `.current` のままでよい
 - 月・月齢は**一切計算していない**。太陽が地平線下にあるときも、地図やシミュレーター図が示しているのは「太陽の方位」であって月ではない。月アイコンを使うと誤読されるため `sun.horizon` 系で統一してある
 - 地形の遮蔽は `ShootingSpot.sunriseRidgeElevation` / `sunsetRidgeElevation`（稜線の仰角、度）で扱う。`SolarCalculator.sunTimes(..., sunriseRidge:sunsetRidge:)` がしきい値をこの値に差し替え、`LightGeometry.isOccludedByRidge` が日中の任意時刻へ同じ値を広げる（詳細は上記「稜線遮蔽は日中にも効く」）。**0 は「遮蔽なし」**で従来の幾何学的地平線（-0.833°）に落ちる。日の出側と日の入り側を別に持つのは、西に山・東は開けた谷という地点がありふれていて、1 つの値を両方に効かせると日の入りの嘘を日の出の嘘に付け替えるだけになるため。方位別のプロファイル（＝日中に一度隠れてまた出る地点）は未対応。値は `SpotDirectionEditPanel` のスライダーで手入力するほか、`RidgeEstimateButton`（同パネルと `InteractiveSimulatorView` の両方から呼べる）で `TerrainElevationService` による自動推定値を流し込める。推定はあくまで目安であり手動調整を妨げないよう、既存のスライダー値をそのまま上書きするだけで別枠の「確定値」は持たない。
 

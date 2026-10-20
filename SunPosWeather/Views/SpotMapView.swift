@@ -25,6 +25,9 @@ enum MapPreview: Identifiable {
 }
 
 struct SpotMapView: View {
+  /// 地点一覧でタップされた地点。受け取ったら選択して nil に戻す
+  @Binding var spotToShow: ShootingSpot?
+
   @Environment(\.modelContext) private var modelContext
   @Query private var spots: [ShootingSpot]
 
@@ -164,6 +167,11 @@ struct SpotMapView: View {
       }
       .animation(.spring(duration: 0.25), value: preview?.id)
       .task(id: preview?.id) { await resolvePreviewTimeZone() }
+      .onChange(of: spotToShow, initial: true) {
+        guard let spotToShow else { return }
+        selectSpot(spotToShow)
+        self.spotToShow = nil
+      }
       .navigationTitle("地図")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
