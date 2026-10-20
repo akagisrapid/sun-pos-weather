@@ -71,6 +71,9 @@ struct InteractiveSimulatorView: View {
   /// 上の 3D と俯瞰図を広く見られる。時刻は畳んでもスライダーで同じように動かせる
   @State private var isChartExpanded = true
 
+  /// 稜線の手入力（ステッパー）のアコーディオン。ふだんは自動推定で足りるので閉じて始める
+  @State private var isRidgeAdjustExpanded = false
+
   /// 日付が変わったときだけ計算し直す。時刻を動かすたびに 96 点分の太陽位置を
   /// 計算し直していると、自動再生が目に見えて重くなる
   @State private var dailyConditions: [SunCondition] = []
@@ -489,8 +492,14 @@ struct InteractiveSimulatorView: View {
       RidgeEstimateButton(latitude: spot.latitude, longitude: spot.longitude) { estimate in
         applyRidgeEstimate(estimate)
       }
-      ridgeStepper(String(localized: "日の出側の稜線"), elevation: \.sunriseRidgeElevation)
-      ridgeStepper(String(localized: "日の入り側の稜線"), elevation: \.sunsetRidgeElevation)
+      DisclosureGroup(isExpanded: $isRidgeAdjustExpanded) {
+        ridgeStepper(String(localized: "日の出側の稜線"), elevation: \.sunriseRidgeElevation)
+        ridgeStepper(String(localized: "日の入り側の稜線"), elevation: \.sunsetRidgeElevation)
+      } label: {
+        Text("稜線の微調整")
+          .font(.caption2)
+      }
+      .tint(.orange)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }

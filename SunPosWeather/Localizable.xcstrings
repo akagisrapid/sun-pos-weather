@@ -1,22 +1,13 @@
 {
   "sourceLanguage" : "ja",
   "strings" : {
-    "雲量グラフを畳む" : {
+    "—" : {},
+    "「%@」を削除しますか？" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collapse cloud chart"
-          }
-        }
-      }
-    },
-    "雲量グラフを開く" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Expand cloud chart"
+            "value" : "Delete “%@”?"
           }
         }
       }
@@ -31,22 +22,22 @@
         }
       }
     },
-    "%@ / %@" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ / %2$@"
-          }
-        }
-      }
-    },
     "%@ ・ %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ / %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@"
           }
         }
       }
@@ -93,78 +84,8 @@
         }
       }
     },
-    "—" : {},
-    "「%@」を削除しますか？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete “%@”?"
-          }
-        }
-      }
-    },
-    "くっきりした影" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crisp shadows"
-          }
-        }
-      }
-    },
-    "この向きをカメラ向きに" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use as camera heading"
-          }
-        }
-      }
-    },
-    "この端末では使えません" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not available on this device"
-          }
-        }
-      }
-    },
-    "すべての地点を、それぞれの現地時刻でこの日時にそろえて並べます。7日先までは雲量も反映されます" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All spots are shown at this date and time in their own local time. Cloud cover is included up to 7 days ahead."
-          }
-        }
-      }
-    },
-    "その他" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other"
-          }
-        }
-      }
-    },
-    "その他のデータソース" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other data sources"
-          }
-        }
-      }
-    },
     "カメラ" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -195,6 +116,7 @@
       }
     },
     "カメラ向き" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -234,12 +156,52 @@
         }
       }
     },
+    "キャンセル" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "くっきりした影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crisp shadows"
+          }
+        }
+      }
+    },
     "ゴールデンタイム" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Golden hour"
+          }
+        }
+      }
+    },
+    "この向きをカメラ向きに" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use as camera heading"
+          }
+        }
+      }
+    },
+    "この端末では使えません" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available on this device"
           }
         }
       }
@@ -260,6 +222,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Genre"
+          }
+        }
+      }
+    },
+    "すべての地点を、それぞれの現地時刻でこの日時にそろえて並べます。7日先までは雲量も反映されます" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All spots are shown at this date and time in their own local time. Cloud cover is included up to 7 days ahead."
+          }
+        }
+      }
+    },
+    "その他" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        }
+      }
+    },
+    "その他のデータソース" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other data sources"
           }
         }
       }
@@ -524,6 +516,16 @@
         }
       }
     },
+    "地図タブから地点を登録してください" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add spots from the Map tab"
+          }
+        }
+      }
+    },
     "地図をタップして進行方向を設定" : {
       "localizations" : {
         "en" : {
@@ -534,12 +536,12 @@
         }
       }
     },
-    "地図タブから地点を登録してください" : {
+    "地形から稜線を推定" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add spots from the Map tab"
+            "value" : "Estimate ridges from terrain"
           }
         }
       }
@@ -590,6 +592,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spot name"
+          }
+        }
+      }
+    },
+    "地点名を編集" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Spot"
           }
         }
       }
@@ -740,6 +752,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear"
+          }
+        }
+      }
+    },
+    "推定値なので、現地の印象と違えば下で調整できる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is an estimate. Adjust it below if it doesn't match what you see."
           }
         }
       }
@@ -925,6 +947,7 @@
       }
     },
     "未設定" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1094,6 +1117,16 @@
         }
       }
     },
+    "視程の予報なし" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No visibility data"
+          }
+        }
+      }
+    },
     "稜線" : {
       "localizations" : {
         "en" : {
@@ -1234,16 +1267,6 @@
         }
       }
     },
-    "視程の予報なし" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No visibility data"
-          }
-        }
-      }
-    },
     "詳細を見る（1日の推移）" : {
       "localizations" : {
         "en" : {
@@ -1374,6 +1397,26 @@
         }
       }
     },
+    "雲量グラフを畳む" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse cloud chart"
+          }
+        }
+      }
+    },
+    "雲量グラフを開く" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand cloud chart"
+          }
+        }
+      }
+    },
     "雲量は載せていない（予報は7日先まで）" : {
       "localizations" : {
         "en" : {
@@ -1434,42 +1477,12 @@
         }
       }
     },
-    "キャンセル" : {
+    "稜線の微調整" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancel"
-          }
-        }
-      }
-    },
-    "地点名を編集" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rename Spot"
-          }
-        }
-      }
-    },
-    "地形から稜線を推定" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimate ridges from terrain"
-          }
-        }
-      }
-    },
-    "推定値なので、現地の印象と違えば下で調整できる" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is an estimate. Adjust it below if it doesn't match what you see."
+            "value" : "Fine-tune ridges"
           }
         }
       }
