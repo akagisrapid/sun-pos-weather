@@ -24,6 +24,13 @@ struct SpotListView: View {
       }
       .navigationTitle("撮影地点")
       .toolbar {
+        ToolbarItem(placement: .navigationBarLeading) {
+          NavigationLink {
+            ForecastSettingsView()
+          } label: {
+            Label("駅の天気予報", systemImage: "barometer")
+          }
+        }
         ToolbarItem(placement: .navigationBarTrailing) {
           EditButton()
         }

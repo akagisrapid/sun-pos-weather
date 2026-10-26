@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		57A0000000000000000000C2 /* StationWeatherWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 57A0000000000000000000A2 /* StationWeatherWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		98CC336D2FC837FD00AA162D /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,12 +18,44 @@
 			remoteGlobalIDString = 98CC335C2FC837FB00AA162D;
 			remoteInfo = SunPosWeather;
 		};
+		57A0000000000000000000C3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98CC33552FC837FB00AA162D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 57A0000000000000000000A1;
+			remoteInfo = StationWeatherWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		57A0000000000000000000C1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				57A0000000000000000000C2 /* StationWeatherWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		98CC335D2FC837FB00AA162D /* Sunliner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sunliner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SunPosWeatherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		57A0000000000000000000A2 /* StationWeatherWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StationWeatherWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		57A0000000000000000000A5 /* Exceptions for "StationWeatherWidget" folder in "StationWeatherWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 57A0000000000000000000A1 /* StationWeatherWidget */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		98CC335F2FC837FB00AA162D /* SunPosWeather */ = {
@@ -30,6 +66,19 @@
 		98CC336F2FC837FD00AA162D /* SunPosWeatherTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = SunPosWeatherTests;
+			sourceTree = "<group>";
+		};
+		57A0000000000000000000A4 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		57A0000000000000000000A3 /* StationWeatherWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				57A0000000000000000000A5 /* Exceptions for "StationWeatherWidget" folder in "StationWeatherWidget" target */,
+			);
+			path = StationWeatherWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -49,6 +98,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		57A0000000000000000000B2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -57,6 +113,8 @@
 			children = (
 				98CC335F2FC837FB00AA162D /* SunPosWeather */,
 				98CC336F2FC837FD00AA162D /* SunPosWeatherTests */,
+				57A0000000000000000000A4 /* Shared */,
+				57A0000000000000000000A3 /* StationWeatherWidget */,
 				98CC335E2FC837FB00AA162D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -66,6 +124,7 @@
 			children = (
 				98CC335D2FC837FB00AA162D /* Sunliner.app */,
 				98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */,
+				57A0000000000000000000A2 /* StationWeatherWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,13 +139,16 @@
 				98CC33592FC837FB00AA162D /* Sources */,
 				98CC335A2FC837FB00AA162D /* Frameworks */,
 				98CC335B2FC837FB00AA162D /* Resources */,
+				57A0000000000000000000C1 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				57A0000000000000000000C4 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				98CC335F2FC837FB00AA162D /* SunPosWeather */,
+				57A0000000000000000000A4 /* Shared */,
 			);
 			name = SunPosWeather;
 			packageProductDependencies = (
@@ -118,6 +180,29 @@
 			productReference = 98CC336C2FC837FD00AA162D /* SunPosWeatherTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		57A0000000000000000000A1 /* StationWeatherWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 57A0000000000000000000D1 /* Build configuration list for PBXNativeTarget "StationWeatherWidget" */;
+			buildPhases = (
+				57A0000000000000000000B1 /* Sources */,
+				57A0000000000000000000B2 /* Frameworks */,
+				57A0000000000000000000B3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				57A0000000000000000000A4 /* Shared */,
+				57A0000000000000000000A3 /* StationWeatherWidget */,
+			);
+			name = StationWeatherWidget;
+			packageProductDependencies = (
+			);
+			productName = StationWeatherWidget;
+			productReference = 57A0000000000000000000A2 /* StationWeatherWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -134,6 +219,9 @@
 					98CC336B2FC837FD00AA162D = {
 						CreatedOnToolsVersion = 26.4.1;
 						TestTargetID = 98CC335C2FC837FB00AA162D;
+					};
+					57A0000000000000000000A1 = {
+						CreatedOnToolsVersion = 26.4.1;
 					};
 				};
 			};
@@ -154,6 +242,7 @@
 			targets = (
 				98CC335C2FC837FB00AA162D /* SunPosWeather */,
 				98CC336B2FC837FD00AA162D /* SunPosWeatherTests */,
+				57A0000000000000000000A1 /* StationWeatherWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -167,6 +256,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		98CC336A2FC837FD00AA162D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		57A0000000000000000000B3 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -190,6 +286,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		57A0000000000000000000B1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -197,6 +300,11 @@
 			isa = PBXTargetDependency;
 			target = 98CC335C2FC837FB00AA162D /* SunPosWeather */;
 			targetProxy = 98CC336D2FC837FD00AA162D /* PBXContainerItemProxy */;
+		};
+		57A0000000000000000000C4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 57A0000000000000000000A1 /* StationWeatherWidget */;
+			targetProxy = 57A0000000000000000000C3 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -444,6 +552,66 @@
 			};
 			name = Release;
 		};
+		57A0000000000000000000D2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = StationWeatherWidget/StationWeatherWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = TPXR4FNVUK;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StationWeatherWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "駅の天気予報";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = shuya.SunPosWeather.StationWeatherWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		57A0000000000000000000D3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = StationWeatherWidget/StationWeatherWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = TPXR4FNVUK;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StationWeatherWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "駅の天気予報";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = shuya.SunPosWeather.StationWeatherWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -470,6 +638,15 @@
 			buildConfigurations = (
 				98CC33842FC837FD00AA162D /* Debug */,
 				98CC33852FC837FD00AA162D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		57A0000000000000000000D1 /* Build configuration list for PBXNativeTarget "StationWeatherWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				57A0000000000000000000D2 /* Debug */,
+				57A0000000000000000000D3 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
