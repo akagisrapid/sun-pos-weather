@@ -10,15 +10,7 @@ Please try the following.
    - On the detail screen, move the time. Check that the cloud cover chart is stepped, and that shadow strength and sky color change hour by hour.
 
 3. Weekly forecast
-   - On the detail screen, pick a day in the weekly forecast below the 3D view. Check that the whole screen switches to that day.
+   - In the weekly forecast on the map card, check that you can read the dates of the days that aren't selected.
 
-4. Spot list and names
-   - In the "Spots" tab, tap a spot. Check that the map moves to it and its card opens.
-   - Check that you can rename a spot both from its name on the map card (with the pencil) and from the edit button at the top right of the detail screen.
-
-5. Ridges
-   - On the detail screen, tap "Estimate ridges from terrain". Check that values are filled in and that you can adjust them under "Fine-tune ridges".
-   - In the "Ridge" tab, check that you can measure using the camera.
-
-If you updated from an earlier version, also check that your saved spots are still there.
+If you updated from 1.1, also check that your saved spots are still there.
 If something looks wrong, please report it along with the steps you took.
