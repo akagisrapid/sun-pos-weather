@@ -212,74 +212,26 @@ enum SunConditionCalculator {
   static func condition(for spot: ShootingSpot, at date: Date) -> SunCondition {
     condition(
       latitude: spot.latitude, longitude: spot.longitude, date: date,
-      forecast: interpolatedForecast(in: spot.forecasts, at: date))
+      forecast: nearestForecast(in: spot.forecasts, at: date))
   }
 
-  /// 前後の予報を線形補間した、その時刻の雲量・降水確率。
-  ///
-  /// 予報は1時間刻みだが、俯瞰図のスライダーも自動再生も 15 分刻みで動く。最近傍だけを
-  /// 使うと、時刻を送っている途中で雲量が 20% → 80% と階段状に飛び、それに連動する
-  /// 影の濃さ・空の色・3D の光量まで一緒に段付きで変わってしまう。ゴールデンアワーは
-  /// 30 分程度で終わるので、この粒度差は「その時間帯に何が起きるか」の読み取りに実害がある。
-  ///
-  /// 補間するのは**前後どちらの予報も tolerance 以内にある**ときだけ。予報範囲の端や
-  /// 欠測をまたいで補間すると、根拠の無い中間値を作ってしまう。片側しか無ければ最近傍に、
-  /// どちらも遠ければ nil（＝予報なし）に落ちる
-  /// 天気コードのような**分類は補間しない**。「晴れ」と「霧」の中間は存在しないので、
-  /// 近い側の予報のものをそのまま採る
-  static func interpolatedForecast<F: ForecastPoint>(
-    in forecasts: [F], at date: Date, tolerance: TimeInterval = 3600
-  ) -> ForecastValue? {
-    guard !forecasts.isEmpty else { return nil }
-
-    let before = forecasts.filter { $0.time <= date }.max { $0.time < $1.time }
-    let after = forecasts.filter { $0.time > date }.min { $0.time < $1.time }
-
-    guard let before, let after,
-      date.timeIntervalSince(before.time) < tolerance,
-      after.time.timeIntervalSince(date) < tolerance
-    else {
-      return nearestForecast(in: forecasts, at: date, tolerance: tolerance)
-    }
-
-    let span = after.time.timeIntervalSince(before.time)
-    guard span > 0 else { return ForecastValue(before) }
-    let ratio = date.timeIntervalSince(before.time) / span
-    let nearer = ratio < 0.5 ? before : after
-
-    return ForecastValue(
-      cloudCover: lerp(before.cloudCover, after.cloudCover, ratio),
-      precipitationProbability: lerp(
-        before.precipitationProbability, after.precipitationProbability, ratio),
-      visibilityMeters: lerp(before.visibilityMeters, after.visibilityMeters, ratio),
-      conditionCode: nearer.conditionCode
-    )
-  }
-
-  private static func lerp(_ from: Int, _ to: Int, _ ratio: Double) -> Int {
-    Int((Double(from) + (Double(to) - Double(from)) * ratio).rounded())
-  }
-
-  /// 片側の視程が欠けているときは補間せず、値のある側をそのまま使う。
-  /// 欠けた側を 0 と見なすと「濃霧」を作り出してしまう
-  private static func lerp(_ from: Double?, _ to: Double?, _ ratio: Double) -> Double? {
-    guard let from else { return to }
-    guard let to else { return from }
-    return from + (to - from) * ratio
-  }
-
-  /// forecasts の中から date に最も近い時刻の雲量・降水確率を返す。
+  /// forecasts の中から date に最も近い時刻の予報を、**値を加工せずに**返す。
   /// forecasts が空、または最近傍でも tolerance を超えて離れている場合は nil。
   /// 0 を返さないのは、呼び出し側が「快晴」と誤って表示しないようにするため。
   ///
-  /// 画面が使うのは補間した値（`interpolatedForecast`）で、こちらは前後が揃わないとき
-  /// （予報範囲の端・欠測）にそれが落ちてくる先。tolerance の判定は両者で共通
+  /// **前後の予報から中間の値を作らない。** 元の予報に無い時刻の値を算出すると「独自の予想」と
+  /// みなされ、気象業務法の予報業務許可が要るおそれがある（docs/design-notes.md
+  /// 「予報は加工せずに出す」）
+  ///
+  /// ちょうど中間（毎時30分）では早い方を採る。forecasts の並び順は保証されないため、
+  /// 決めておかないと同じ時刻の表示が開くたびに変わりうる
   static func nearestForecast<F: ForecastPoint>(
     in forecasts: [F], at date: Date, tolerance: TimeInterval = 3600
   ) -> ForecastValue? {
     guard !forecasts.isEmpty else { return nil }
     let nearest = forecasts.min {
-      abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
+      (abs($0.time.timeIntervalSince(date)), $0.time)
+        < (abs($1.time.timeIntervalSince(date)), $1.time)
     }
     guard let nearest, abs(nearest.time.timeIntervalSince(date)) < tolerance else { return nil }
     return ForecastValue(nearest)

@@ -38,7 +38,8 @@ struct DailyCloudChart: View {
         .foregroundStyle(window.group.color.opacity(0.55))
       }
 
-      // 予報のない時刻（cloudCover == nil）は描画しない。0% として線を引くと快晴と誤読される
+      // 予報のない時刻（cloudCover == nil）は描画しない。0% として線を引くと快晴と誤読される。
+      // 階段状に描くのは、曲線や斜めの線でつなぐと元の予報に無い途中の値を示してしまうため
       ForEach(forecastedConditions, id: \.time) { entry in
         AreaMark(
           x: .value("時刻", hourValue(entry.time)),
@@ -48,12 +49,13 @@ struct DailyCloudChart: View {
           .linearGradient(
             colors: [.blue.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom)
         )
+        .interpolationMethod(.stepCenter)
         LineMark(
           x: .value("時刻", hourValue(entry.time)),
           y: .value("雲量", Double(entry.cloudCover))
         )
         .foregroundStyle(.blue)
-        .interpolationMethod(.catmullRom)
+        .interpolationMethod(.stepCenter)
       }
 
       if let sunrise = sunTimes.sunrise {
