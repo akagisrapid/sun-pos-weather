@@ -49,14 +49,14 @@ struct SpotConditionCard: View {
     case .spot(let spot):
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: dateTime,
-        forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: dateTime)
+        forecast: SunConditionCalculator.nearestForecast(in: spot.forecasts, at: dateTime)
       )
     case .coordinate(let coord):
       // 未登録の座標でもその場で取得した予報を使う。取得前・失敗時・予報範囲外は
       // nil のまま（0% ＝快晴ではない）
       return SunConditionCalculator.condition(
         latitude: coord.latitude, longitude: coord.longitude, date: dateTime,
-        forecast: SunConditionCalculator.interpolatedForecast(in: previewForecasts, at: dateTime)
+        forecast: SunConditionCalculator.nearestForecast(in: previewForecasts, at: dateTime)
       )
     }
   }

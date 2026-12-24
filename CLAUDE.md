@@ -42,7 +42,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 
 ### 値の「無い」を 0 で潰さない
 - 予報が無い時刻の `cloudCover` / `precipitationProbability` は `nil`。`?? 0` で潰さない（「3ヶ月先＝雲量 0%＝快晴」になる）。nil は「予報なし」と表示し、日付選択は制限しない →「予報の『無い』を 0 と混同しない」
-- 画面が使う雲量は `SunConditionCalculator.interpolatedForecast`。前後どちらかが tolerance（1時間）を超えたら補間せず、`nearestForecast` か nil に落とす
+- 画面が使う予報は `SunConditionCalculator.nearestForecast`（tolerance 1時間、届かなければ nil）。**前後の予報を補間して中間の値を作らない**（気象業務法の「独自の予想」にあたるおそれ） →「予報は加工せずに出す」
 - `cameraAzimuth: Double?` の nil は「未設定」。光の向きは `LightGeometry.illumination(cameraAzimuth:)` を通し、呼び出し側に `?? 0` を書かない。例外は 3D の視点（`viewAzimuth`）だけ →「カメラ向きは『3D で見ている方向』」
 - `HourlyForecast.visibilityMeters` の欠測を 0 で埋めない（視程 0 は濃霧）
 - 予報の古さ（`lastFetchedAt`）は表示するが、警告はしない

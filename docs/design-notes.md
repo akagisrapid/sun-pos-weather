@@ -31,7 +31,7 @@
 | `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `(fetchedAt, samples)` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする（`fetchedAt` はキャッシュ当時の時刻。呼び出し時刻を返すと1時間前のキャッシュを「たった今取得」と表示してしまう）。取得結果の書き込みは `store(_:into:context:)` に集約してある |
 | `Services/ForecastCondition.swift` | 保存した WeatherKit の天気コード（rawValue）を表示用に戻す。文言は Apple のローカライズをそのまま使う（約40ケースを自前で和訳すると WeatherKit の追加に追従できず、同じ天気を別の言葉で呼ぶことになる） |
 | `Services/WeeklyForecastDigest.swift` | 時間別の予報を**日中（日の出〜日の入り）だけ**で日ごとに畳む。雲量は平均、降水確率は最大（平均だと「夕方だけ強く降る」日が均されて消える）。日中の予報が無い日はその日の全予報にフォールバックする |
-| `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `interpolatedForecast`（前後1時間の線形補間、届かなければ `nearestForecast`）で解決する |
+| `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `nearestForecast`（最も近い1時間ごとの予報。補間はしない）で解決する |
 | `Services/LightGeometry.swift` | カメラ方位と太陽方位から光の入射区分（順光・サイド光・逆光の8区分）と影の方位・長さを導く。**分類の呼び名であってスコアではない** |
 | `Services/SunLightTransform.swift` | 真北0°・時計回りの角度系を RealityKit のワールド座標（**X+=東、Y+=上、Z+=南**）へブリッジ。太陽光の向き・強度・色（低い太陽ほど橙）と、被写体の回転を担う。方位→ワールド方向の変換は `worldDirection(azimuth:elevation:)` に集約（3D 側で三角関数を直接書かないこと）。直射光 `sunlightComponent` と天空光 `skylightComponent` は**役割を分けてある**（下記） |
 | `Services/TrainSceneBuilder.swift` | アセットを使わずプリミティブのみで**ジャンル別の**被写体シーンを組む（地面・方位マーカー・太陽マーカーは共通、被写体だけが変わる）。`buildScene(genre:)` にデフォルト値は付けない（渡し忘れて風景に列車を描くのを防ぐ）。`trackName` は**回転の適用対象となる被写体の入れ物**で、鉄道なら軌道、飛行機なら滑走路と機体をまとめて指す（列車・機体だけ回すとレールや滑走路が南北に固定されたままになる）。値が `"track"` なのは鉄道から始めた名残。`rootName` / `trackName` は `Train3DScene` の update クロージャから名前で引かれるので、変えるなら参照側も揃える。詳細は下記「3D の被写体はジャンルで変わる」 |
@@ -39,7 +39,7 @@
 
 ### 予報の「無い」を 0 と混同しない
 
-`SunCondition.cloudCover` / `precipitationProbability` は **`Int?`**。`SunConditionCalculator.interpolatedForecast(...)` / `nearestForecast(...)` は該当時刻の予報が無い（forecasts が空、または最近傍でも tolerance = 1時間 を超えて離れている）とき **nil を返す**。
+`SunCondition.cloudCover` / `precipitationProbability` は **`Int?`**。`SunConditionCalculator.nearestForecast(...)` は該当時刻の予報が無い（forecasts が空、または最近傍でも tolerance = 1時間 を超えて離れている）とき **nil を返す**。
 
 予報は取得時点から7日先までしか無いのに日付選択に上限は無いため、この区別が無いと「3ヶ月先＝雲量 0%＝快晴」という誤情報が出る。太陽位置は任意の日付で正しく計算できる（風景・天体用途で必要）ので、日付選択を制限するのではなく **nil を「予報なし」と表示する**方針を採っている。
 
@@ -47,7 +47,18 @@
 
 **予報は観測ではない。** 3日前に取った予報と5分前に取った予報が同じ見た目で並んでいると、数字をどこまで信じてよいかが判断できないため、`lastFetchedAt` を `ForecastFreshnessLabel` で画面に出す。ただし**古いことを警告はしない** — 圏外で更新できない場所でも手元の予報は使えるし、古さをどう扱うかは使う人の判断。
 
-**画面が使う値は `interpolatedForecast`（前後1時間の予報の線形補間）。** 予報は1時間刻みだが、スライダーも自動再生も 15 分刻みで動くため、最近傍のままだと時刻を送る途中で雲量が階段状に飛び、それに連動する影の濃さ・空の色・3D の光量まで段付きで変わる。ただし補間するのは**前後どちらの予報も tolerance 以内にあるとき**だけ。予報範囲の端や欠測をまたいで補間すると根拠の無い中間値を作るので、片側しか無ければ `nearestForecast` に、どちらも遠ければ nil に落とす。
+### 予報は加工せずに出す
+
+画面が使う値は `nearestForecast`、つまり WeatherKit が返した1時間ごとの予報そのもの。スライダーも自動再生も 15 分刻みで動くので、時刻を送ると雲量と、それに連動する影の濃さ・空の色・3D の光量は1時間単位で段付きに変わる。これは意図した動き。
+
+以前は前後の予報を線形補間して滑らかにしていたが、2026-12-24 にやめた。気象庁の [Q&A](https://www.jma.go.jp/jma/kishou/minkan/q_a_m.html) は次のように整理している。
+
+- 海外の気象事業者等の予報を、内容や意味を変えずに提供するだけなら、提供する側の予報業務許可は要らない
+- 独自の補正や加工で新たな予報を作ると許可が要る。数値予報の格子点値についての問では、元のデータに無い**時刻**の値を算出する処理も「独自の予想」にあたるとしている
+
+`DailyCloudChart` の雲量も同じ理由で階段状に描く（曲線でつなぐと途中の値を示してしまう）。
+
+週間表示の集計（`WeeklyForecastDigest`）と、雲量・視程から導く言葉（`ShadowSharpness` / `Clarity`）の扱いは、このQ&Aだけでは決められない。気象庁への確認が済むまで、予報から新しい値や言葉を導く表示を増やさないこと。
 
 ### 光の向きは「4つの手がかり」を重ねて伝える
 

@@ -158,7 +158,7 @@ struct InteractiveSimulatorView: View {
   private var condition: SunCondition {
     SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude, date: currentDate,
-      forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: currentDate)
+      forecast: SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
     )
   }
 
@@ -870,7 +870,7 @@ struct InteractiveSimulatorView: View {
       guard let time = cal.date(byAdding: .minute, value: index * 15, to: start) else { return nil }
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: time,
-        forecast: SunConditionCalculator.interpolatedForecast(in: spot.forecasts, at: time)
+        forecast: SunConditionCalculator.nearestForecast(in: spot.forecasts, at: time)
       )
     }
     // トグルを切ったのに日の出・日の入り時刻だけ稜線を考慮したままだと、
