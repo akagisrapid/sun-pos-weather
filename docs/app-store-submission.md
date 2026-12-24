@@ -10,7 +10,7 @@ App Store Connect の「App Privacy」→「Data Types」で答える内容。
 ### 位置情報（Location → Precise Location）: **収集する**
 
 「収集」は App Store Connect の定義では「端末外へ送信すること」を指す。座標を WeatherKit と
-Open Topo Data へ送っているので、送っていないとは答えられない。
+Open Topo Data（予報の提供元を気象庁にしたときは国土地理院にも）へ送っているので、送っていないとは答えられない。
 
 | 質問 | 回答 | 根拠 |
 |---|---|---|
@@ -49,6 +49,8 @@ Open Topo Data へ送っているので、送っていないとは答えられ�
 
 - **WeatherKit の署名**: Apple Developer アカウント側で WeatherKit capability が有効な
   プロビジョニングでビルドすること。無効だと天気が取れず、出典のロゴも出ない
+- **気象庁の発表予報**: 設定で選べる。転載であることと出典を画面に出している。アプリ名・説明文に
+  「気象庁」「JMA」を公式と誤解される形で入れない
 - **カメラの用途**: 「稜線」タブでしか使わない。権限文言もその説明になっている
 - **Open Topo Data**: 第三者の無料公開 API。1 日 1000 回・1 秒 1 回の制限があり、失敗しても
   既存の値は変えない作りになっている（`Views/RidgeEstimateButton.swift` がエラー文言を出すだけ）

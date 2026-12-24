@@ -35,6 +35,19 @@ extension Calendar {
     return calendar
   }
 
+  /// 予報のチップに出す日付。「今日」「明日」以外は「8/8(土)」。
+  /// 年は入れない（予報は7日先までなので年をまたいでも読み違えない）
+  func relativeDayLabel(for day: Date) -> String {
+    let today = startOfDay(for: Date())
+    switch dateComponents([.day], from: today, to: startOfDay(for: day)).day {
+    case 0: return String(localized: "今日")
+    case 1: return String(localized: "明日")
+    default:
+      return day.formatted(
+        Date.FormatStyle(timeZone: timeZone).month(.defaultDigits).day().weekday(.abbreviated))
+    }
+  }
+
   /// 0 時からの経過時間（時、分を小数で含む）。チャートの横軸やスライダーの値
   func hourValue(of date: Date) -> Double {
     Double(component(.hour, from: date)) + Double(component(.minute, from: date)) / 60

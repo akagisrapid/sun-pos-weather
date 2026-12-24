@@ -43,6 +43,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 ### 値の「無い」を 0 で潰さない
 - 予報が無い時刻の `cloudCover` / `precipitationProbability` は `nil`。`?? 0` で潰さない（「3ヶ月先＝雲量 0%＝快晴」になる）。nil は「予報なし」と表示し、日付選択は制限しない →「予報の『無い』を 0 と混同しない」
 - 画面が使う予報は `SunConditionCalculator.nearestForecast`（tolerance 1時間、届かなければ nil）。**前後の予報を補間して中間の値を作らない**（気象業務法の「独自の予想」にあたるおそれ） →「予報は加工せずに出す」
+- 気象庁モード（`ForecastSource.jma`）は**発表予報の転載**。天気の文章から雲量を推定しない、WeatherKit の値を混ぜない、区域名・発表官署・発表時刻・出典を外さない。数値予報モデル（MSM / GSM）の格子点値は使わない →「気象庁の発表予報は転載に徹する」
 - `cameraAzimuth: Double?` の nil は「未設定」。光の向きは `LightGeometry.illumination(cameraAzimuth:)` を通し、呼び出し側に `?? 0` を書かない。例外は 3D の視点（`viewAzimuth`）だけ →「カメラ向きは『3D で見ている方向』」
 - `HourlyForecast.visibilityMeters` の欠測を 0 で埋めない（視程 0 は濃霧）
 - 予報の古さ（`lastFetchedAt`）は表示するが、警告はしない
@@ -96,7 +97,7 @@ xcodebuild test -project SunPosWeather.xcodeproj -scheme SunPosWeather -destinat
 詳しい役割表と画面構成は `docs/design-notes.md` の「Architecture」「View Hierarchy」。
 
 - `Models/` — `ShootingSpot`（地点）、`HourlyForecast`（1時間ごとの予報）、`SpotGenre`（ジャンルごとの UI 分岐。`subjectAxisLabel == nil` はその UI を出さない契約）
-- `Services/` — `SolarCalculator`（太陽位置・日の出入り）、`WeatherService`（WeatherKit）、`SunConditionCalculator`（太陽位置と予報の突き合わせ）、`LightGeometry`（光の区分と強さ）、`SunLightTransform`（方位と 3D 座標の橋渡し）、`TrainSceneBuilder`（ジャンル別の 3D シーン）、`TerrainElevationService`（稜線の自動推定）ほか
+- `Services/` — `SolarCalculator`（太陽位置・日の出入り）、`WeatherService`（WeatherKit）、`JMAForecastService`（気象庁の発表予報）、`SunConditionCalculator`（太陽位置と予報の突き合わせ）、`LightGeometry`（光の区分と強さ）、`SunLightTransform`（方位と 3D 座標の橋渡し）、`TrainSceneBuilder`（ジャンル別の 3D シーン）、`TerrainElevationService`（稜線の自動推定）ほか
 - `Views/` — タブは `SpotMapView`（地図）/ `SpotListView`（一覧。タップで地図の地点へ）/ `RidgeCaptureView`（稜線、AR・実機のみ）。地点の詳細は `InteractiveSimulatorView`
 
 ## Notes

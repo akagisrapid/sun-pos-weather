@@ -38,6 +38,7 @@ struct SpotMapView: View {
   /// プレビュー中の地点の現地タイムゾーン。**日付・時刻はこれで数える。** nil はまだ引けていない
   /// （端末のタイムゾーンで代用する）
   @State private var previewTimeZone: TimeZone?
+  @State private var showSettings = false
 
   private var previewCalendar: Calendar { .current(in: previewTimeZone ?? .current) }
 
@@ -175,6 +176,13 @@ struct SpotMapView: View {
       .navigationTitle("地図")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        ToolbarItem(placement: .navigationBarLeading) {
+          Button {
+            showSettings = true
+          } label: {
+            Label("設定", systemImage: "gearshape")
+          }
+        }
         ToolbarItem(placement: .navigationBarTrailing) {
           Menu {
             ForEach(spots) { spot in
@@ -186,6 +194,7 @@ struct SpotMapView: View {
           .disabled(spots.isEmpty)
         }
       }
+      .sheet(isPresented: $showSettings) { SettingsView() }
     }
   }
 

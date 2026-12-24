@@ -39,9 +39,9 @@ struct WeeklyForecastStrip: View {
       onSelect?(summary.day)
     } label: {
       VStack(spacing: 3) {
-        Text(dayLabel(for: summary.day))
+        Text(calendar.relativeDayLabel(for: summary.day))
           .font(.caption2.weight(isSelected ? .bold : .regular))
-          .foregroundStyle(isSelected ? Color.orange : .secondary)
+          .foregroundStyle(isSelected ? Color.orange : .primary)
           // チップ幅は固定なので、長い言語（「Tomorrow」）は折り返さず縮めて 1 行に収める
           .lineLimit(1)
           .minimumScaleFactor(0.7)
@@ -78,20 +78,6 @@ struct WeeklyForecastStrip: View {
       )
     }
     .buttonStyle(.plain)
-  }
-
-  /// 「今日」「明日」以外は「8/8(土)」。年は入れない（予報は7日先までなので年をまたいでも読み違えない）
-  private func dayLabel(for day: Date) -> String {
-    let today = calendar.startOfDay(for: Date())
-    let diff = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: day)).day
-    switch diff {
-    case 0: return String(localized: "今日")
-    case 1: return String(localized: "明日")
-    default:
-      return day.formatted(
-        Date.FormatStyle(timeZone: calendar.timeZone).month(.defaultDigits).day()
-          .weekday(.abbreviated))
-    }
   }
 }
 
