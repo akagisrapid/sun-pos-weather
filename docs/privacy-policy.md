@@ -1,7 +1,7 @@
 # プライバシーポリシー / Privacy Policy
 
 **Sunliner**
-最終更新日 / Last updated: 2026-10-07
+最終更新日 / Last updated: 2026-12-24
 
 ---
 
@@ -22,12 +22,14 @@ Sunliner はアカウント登録を必要とせず、利用者を識別する�
 ### 外部に送信される情報
 
 天気と地形を調べるために、**撮影地点の緯度経度**が次のサービスへ送られます。送られるのは
-座標と日時だけで、利用者を識別する情報は含まれません。
+座標・日時・予報区域のコードだけで、利用者を識別する情報は含まれません。
 
 | 送信先 | 送る内容 | 目的 |
 |---|---|---|
 | Apple（WeatherKit） | 地点の緯度経度 | その地点の天気予報の取得 |
 | Apple（MapKit の逆ジオコーディング） | 地点の緯度経度 | 地点の現地タイムゾーンの判定 |
+| 国土地理院（逆ジオコーディング） | 地点の緯度経度 | 地点の市町村の判定（予報の提供元を気象庁にしたときだけ） |
+| 気象庁ホームページ | 予報区域のコード（緯度経度は送りません） | 気象庁の発表予報の取得（同上） |
 | Open Topo Data（第三者が運営する公開 API） | 地点周辺の緯度経度 | 周辺地形の標高から稜線の高さを推定 |
 
 Apple が受け取った情報の扱いは Apple のプライバシーポリシー
@@ -78,12 +80,14 @@ device**. The developer cannot see them. Deleting the app deletes this data with
 ### Information sent to external services
 
 To look up weather and terrain, the **coordinates of a spot** are sent to the services
-below. Only coordinates and dates are sent; nothing that identifies you is included.
+below. Only coordinates, dates and forecast area codes are sent; nothing that identifies you is included.
 
 | Recipient | What is sent | Purpose |
 |---|---|---|
 | Apple (WeatherKit) | Spot coordinates | Fetching the weather forecast for that spot |
 | Apple (MapKit reverse geocoding) | Spot coordinates | Determining the spot's local time zone |
+| Geospatial Information Authority of Japan (reverse geocoding) | Spot coordinates | Determining the spot's municipality (only when the forecast source is set to JMA) |
+| Japan Meteorological Agency website | Forecast area code (coordinates are not sent) | Fetching JMA's published forecast (same condition) |
 | Open Topo Data (a third-party public API) | Coordinates around the spot | Estimating ridge elevation from surrounding terrain |
 
 Information received by Apple is handled under Apple's privacy policy

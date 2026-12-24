@@ -21,6 +21,7 @@ struct InteractiveSimulatorView: View {
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.modelContext) private var modelContext
+  @AppStorage(ForecastSource.storageKey) private var forecastSource = ForecastSource.weatherKit
 
   /// 年も持つ。月日だけだと年末に翌年1月を選んだとき、今年の1月（＝過去）を指してしまう
   @State private var selectedYear: Int
@@ -150,15 +151,20 @@ struct InteractiveSimulatorView: View {
   /// 古い日の出入り時刻のまま残ってしまうため
   private var dayKey: String {
     "\(selectedYear)-\(selectedMonth)-\(min(selectedDay, maxDayForMonth))"
-      + "-\(spot.forecasts.count)-\(considersRidge)"
+      + "-\(weatherKitForecasts.count)-\(considersRidge)"
       + "-\(spot.sunriseRidgeElevation)-\(spot.sunsetRidgeElevation)"
       + "-\(spot.timeZone.identifier)"
+  }
+
+  /// 気象庁を選んでいる間は、手元に残っている WeatherKit の予報を使わない（提供元を混ぜない）
+  private var weatherKitForecasts: [HourlyForecast] {
+    forecastSource == .weatherKit ? spot.forecasts : []
   }
 
   private var condition: SunCondition {
     SunConditionCalculator.condition(
       latitude: spot.latitude, longitude: spot.longitude, date: currentDate,
-      forecast: SunConditionCalculator.nearestForecast(in: spot.forecasts, at: currentDate)
+      forecast: SunConditionCalculator.nearestForecast(in: weatherKitForecasts, at: currentDate)
     )
   }
 
@@ -245,7 +251,7 @@ struct InteractiveSimulatorView: View {
 
   private var weeklySummaries: [DailyForecastSummary] {
     WeeklyForecastDigest.summaries(
-      from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude,
+      from: weatherKitForecasts, latitude: spot.latitude, longitude: spot.longitude,
       calendar: spot.calendar)
   }
 
@@ -282,6 +288,12 @@ struct InteractiveSimulatorView: View {
           )
           .padding(.horizontal)
         }
+        if forecastSource == .jma {
+          JMAForecastSection(
+            spot: spot, selectedDay: selectedDayBinding, calendar: spot.calendar
+          )
+          .padding(.horizontal)
+        }
         summarySection
         // 軸を持つジャンルでは地図は進行方向のアコーディオンの中にある
         if spot.genre.subjectAxisLabel == nil {
@@ -289,7 +301,7 @@ struct InteractiveSimulatorView: View {
         }
         canvasSection
         yearlyLightLink
-        WeatherAttributionView()
+        if forecastSource == .weatherKit { WeatherAttributionView() }
       }
       .padding(.bottom, 10)
       .frame(maxWidth: Layout.contentMaxWidth)
@@ -468,7 +480,10 @@ struct InteractiveSimulatorView: View {
         // 保存前のプレビュー地点は上位の画面が自動取得するので、ここでは触らせない
         // （SwiftData 未登録の spot に対して WeatherService.refresh を呼ぶと context に
         // 書き込んでしまい、「保存するまで SwiftData に存在しない」という前提が崩れる）
-        if canPersistToSpot {
+        // 気象庁の発表予報の取得時刻は `JMAForecastSection` が出す
+        if forecastSource == .jma {
+          EmptyView()
+        } else if canPersistToSpot {
           Button {
             Task { await fetchWeather() }
           } label: {
@@ -870,7 +885,7 @@ struct InteractiveSimulatorView: View {
       guard let time = cal.date(byAdding: .minute, value: index * 15, to: start) else { return nil }
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: time,
-        forecast: SunConditionCalculator.nearestForecast(in: spot.forecasts, at: time)
+        forecast: SunConditionCalculator.nearestForecast(in: weatherKitForecasts, at: time)
       )
     }
     // トグルを切ったのに日の出・日の入り時刻だけ稜線を考慮したままだと、

@@ -27,11 +27,20 @@ final class ShootingSpot {
   /// nil は「まだ引けていない」で、`resolveTimeZoneIfNeeded()` が逆ジオコーディングで埋める。
   /// それまでは端末のタイムゾーンで代用する（圏外でも画面は出せる）
   var timeZoneIdentifier: String? = nil
+  /// 気象庁の予報区域を引くための市町村コード（`JMAAreaTable` の class20）。nil は未取得
+  var jmaCityCode: String? = nil
+  /// 気象庁の発表予報の写し（`JMAForecast` の JSON）。圏外でも読めるよう地点に残す
+  var jmaForecastData: Data? = nil
   @Relationship(deleteRule: .cascade) var forecasts: [HourlyForecast]
 
   var genre: SpotGenre {
     get { SpotGenre(rawValue: genreRaw) ?? .railway }
     set { genreRaw = newValue.rawValue }
+  }
+
+  var jmaForecast: JMAForecast? {
+    get { jmaForecastData.flatMap { try? JSONDecoder().decode(JMAForecast.self, from: $0) } }
+    set { jmaForecastData = newValue.flatMap { try? JSONEncoder().encode($0) } }
   }
 
   var timeZone: TimeZone {

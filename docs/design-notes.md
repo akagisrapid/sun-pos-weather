@@ -29,6 +29,7 @@
 |---------|------|
 | `Services/SolarCalculator.swift` | NOAA 算法で太陽の方位角・仰角を計算。UTC 入力、`SolarPosition(azimuth:elevation:)` を返す。加えて `sunTimes(...)`（日の出・日の入り、二分法 `refineCrossing` で精緻化、白夜・極夜は nil）と `goldenHourWindows(...minElevation:maxElevation:)`（仰角の窓を 10 分刻みで走査。上下限が引数なので**負の仰角を渡せば薄明の窓も算出できる**） |
 | `Services/WeatherService.swift` | WeatherKit の async/await ラッパー（`enum WeatherService`）。`cloudCover`(0-1) と `precipitationChance`(0-1) を 0-100 の Int に変換。`refresh`（単一地点）。**取得成功後にのみ既存 forecasts を差し替える**ため、圏外で失敗しても手元の予報が消えない — この順序を崩さないこと。`previewForecast`（未登録座標用）は SwiftData に書かず `(fetchedAt, samples)` を返すのみで、約1kmメッシュに丸めたキーでメモリキャッシュする（`fetchedAt` はキャッシュ当時の時刻。呼び出し時刻を返すと1時間前のキャッシュを「たった今取得」と表示してしまう）。取得結果の書き込みは `store(_:into:context:)` に集約してある |
+| `Services/JMAForecastService.swift` | 気象庁の発表予報（府県天気予報・週間天気予報）を取得し、値を変えずに日ごとへ並べ直す。下記「気象庁の発表予報は転載に徹する」 |
 | `Services/ForecastCondition.swift` | 保存した WeatherKit の天気コード（rawValue）を表示用に戻す。文言は Apple のローカライズをそのまま使う（約40ケースを自前で和訳すると WeatherKit の追加に追従できず、同じ天気を別の言葉で呼ぶことになる） |
 | `Services/WeeklyForecastDigest.swift` | 時間別の予報を**日中（日の出〜日の入り）だけ**で日ごとに畳む。雲量は平均、降水確率は最大（平均だと「夕方だけ強く降る」日が均されて消える）。日中の予報が無い日はその日の全予報にフォールバックする |
 | `Services/SunConditionCalculator.swift` | 太陽位置と予報を突き合わせて `SunCondition` を組み立てる。雲量の分類ラベル・アイコンもここ。時刻に対する雲量は `nearestForecast`（最も近い1時間ごとの予報。補間はしない）で解決する |
@@ -59,6 +60,22 @@
 `DailyCloudChart` の雲量も同じ理由で階段状に描く（曲線でつなぐと途中の値を示してしまう）。
 
 週間表示の集計（`WeeklyForecastDigest`）と、雲量・視程から導く言葉（`ShadowSharpness` / `Clarity`）の扱いは、このQ&Aだけでは決められない。気象庁への確認が済むまで、予報から新しい値や言葉を導く表示を増やさないこと。
+
+### 気象庁の発表予報は転載に徹する
+
+予報の提供元は設定（`SettingsView` / `ForecastSource`）で WeatherKit と気象庁を切り替える（2026-12-24）。既定は WeatherKit。
+
+**使うのは数値予報モデル（MSM / GSM）ではなく、発表された予報。** 上の Q&A では、格子点値を特定地点の予報として出すのは「独自の予報」で許可が要り、発表された予報の転載は許可が要らないと整理されている。気象庁ホームページは出典を書けば利用できる（[利用条件](https://www.jma.go.jp/jma/kishou/info/coment.html)）。
+
+- **雲量を推定しない。** 発表に雲量は無い。「晴れ」を 20% などに置き換えるのは独自の加工なので、気象庁モードでは `cloudCover` は nil のまま（影は「不明」、空は快晴色＋破線の縁）
+- **提供元を混ぜない。** 気象庁モードでは WeatherKit を取得せず、手元に残っている予報も使わない。発表が無い場所（国外・海上）でも WeatherKit に黙って戻さない
+- 地点ではなく**区域**の予報なので、区域名・発表官署・発表時刻・出典を必ず添える。府県天気予報と週間予報では区域の広さが違うため、日ごとに持つ
+- チップに天気アイコンを付けない（「晴後雨」を1つの絵にすると意味が変わる）。6時間ごとの降水確率から日の代表値も作らない（「—」にする）
+- 天気の本文は英語表示でも日本語のまま。チップの英語は気象庁の予報ページが使う名称（`JMAWeatherCodes.json`）で、自前で訳さない
+
+区域の決め方: 座標 → 市町村コード（国土地理院の逆ジオコーダ）→ `area.json` の class20 → class15 → class10 → office。1市町村が2つの予報区域にまたがる 15 市町村（仙台市・郡山市・豊田市など）は座標だけでは決められないので、使う人に選んでもらい `jmaCityCode` に残す。十勝（014030）と奄美（460040）は単独のファイルが無く、014100 と 460100 に入っている。
+
+`/bosai/` の JSON は予報ページが内部で読んでいるもので、**公開 API としての保証は無い**。形が変わったら解析エラーにして手元の予報を残す（別の区域の値で埋めない）。天気コードの名称は 2026-12-24 時点の予報ページから写した。
 
 ### 光の向きは「4つの手がかり」を重ねて伝える
 
@@ -124,6 +141,7 @@
 ContentView (TabView)
 ├── SpotMapView                MapKit地図。タップで下部に SpotConditionCard を表示。太陽の方位を地図上に線で描画
 │   └── SpotConditionCard      日時選択＋SunConditionSummaryBar。タップ座標の即時保存（quickSave）もここ
+│   └── SettingsView           予報の提供元の切り替え（地図の左上の歯車から sheet）
 ├── SpotListView               地点一覧（名前と座標だけ）。行をタップすると地図タブに切り替えてその地点を開く（`ContentView` の `spotToShow` 経由）
 │   └── InteractiveSimulatorView  3D＋俯瞰図＋雲量チャートを1本の時間軸で束ねた統合画面。地点の「詳細画面」を兼ねる
 │       └── YearlyLightView    月 × 時刻で入射区分を敷いた年間グリッド（push）。「いつ行くか」を季節の軸で見る
@@ -134,6 +152,7 @@ ContentView (TabView)
 ├── SkyPalette                 太陽仰角＋雲量 → 空の色。俯瞰図の円盤と3D画面の背景で共有
 ├── SunConditionSummaryBar     仰角・フェーズ・雲量・視程・降水確率を並べるインフォバー（最大4セル）
 ├── WeeklyForecastStrip        週間予報を1日1チップで横並びにした帯。地図カードで日付を切り替える
+├── JMAForecastSection         気象庁の発表予報の欄。気象庁モードで WeeklyForecastStrip と出典表示に代わる
 ├── ForecastFreshnessLabel     予報をいつ取得したかの表示（`lastFetchedAt`）
 ├── LightVocabularyLabels      一覧行に光の向き（IncidenceLabel）と質（ShadowSharpnessLabel）を言葉で出す
 ├── DailyCloudChart            1日の雲量推移（Swift Charts）。日の出・日の入り・ゴールデンタイム帯を重ね、ドラッグで時刻スクラブ

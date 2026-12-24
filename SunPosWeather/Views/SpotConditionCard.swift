@@ -18,6 +18,7 @@ struct SpotConditionCard: View {
   let onClose: () -> Void
 
   @Environment(\.modelContext) private var modelContext
+  @AppStorage(ForecastSource.storageKey) private var forecastSource = ForecastSource.weatherKit
   @State private var isLoading = false
   /// 未登録座標のプレビュー用に取得した予報。地点として保存されるまで SwiftData には入れない
   @State private var previewForecasts: [ForecastSample] = []
@@ -44,12 +45,18 @@ struct SpotConditionCard: View {
     return cal.date(from: comps) ?? day
   }
 
+  /// 気象庁を選んでいる間は、手元に残っている WeatherKit の予報を使わない（提供元を混ぜない）
+  private func weatherKitForecasts(of spot: ShootingSpot) -> [HourlyForecast] {
+    forecastSource == .weatherKit ? spot.forecasts : []
+  }
+
   private var condition: SunCondition {
     switch preview {
     case .spot(let spot):
       return SunConditionCalculator.condition(
         latitude: spot.latitude, longitude: spot.longitude, date: dateTime,
-        forecast: SunConditionCalculator.nearestForecast(in: spot.forecasts, at: dateTime)
+        forecast: SunConditionCalculator.nearestForecast(
+          in: weatherKitForecasts(of: spot), at: dateTime)
       )
     case .coordinate(let coord):
       // 未登録の座標でもその場で取得した予報を使う。取得前・失敗時・予報範囲外は
@@ -74,7 +81,7 @@ struct SpotConditionCard: View {
     switch preview {
     case .spot(let spot):
       return WeeklyForecastDigest.summaries(
-        from: spot.forecasts, latitude: spot.latitude, longitude: spot.longitude,
+        from: weatherKitForecasts(of: spot), latitude: spot.latitude, longitude: spot.longitude,
         calendar: calendar)
     case .coordinate(let coord):
       return WeeklyForecastDigest.summaries(
@@ -118,6 +125,11 @@ struct SpotConditionCard: View {
       if !weeklySummaries.isEmpty {
         WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
       }
+      if forecastSource == .jma, let simulatorSpot {
+        JMAForecastSection(spot: simulatorSpot, selectedDay: $day, calendar: calendar)
+          // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
+          .id(simulatorSpot.id)
+      }
 
       HStack {
         Button {
@@ -138,7 +150,9 @@ struct SpotConditionCard: View {
         }
         Spacer()
         // 予報がいつ時点のものかは、雲量の数字と同じ場所で見えないと意味がない
-        ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
+        if forecastSource == .weatherKit {
+          ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
+        }
         // 時差の表示は時刻の補足なので、横に並べず時刻の下に置く（英語では 1 行に収まらない）
         VStack(alignment: .trailing, spacing: 0) {
           Text(dateTime.shortTime(in: timeZone))
@@ -169,7 +183,7 @@ struct SpotConditionCard: View {
           .font(.caption)
           .foregroundStyle(.secondary)
       }
-      WeatherAttributionView()
+      if forecastSource == .weatherKit { WeatherAttributionView() }
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
@@ -185,11 +199,11 @@ struct SpotConditionCard: View {
     .padding(16)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     .shadow(radius: 8)
-    .task(id: preview.id) {
+    .task(id: "\(preview.id)-\(forecastSource.rawValue)") {
       switch preview {
       case .spot(let spot):
         previewForecasts = []
-        guard isStale(spot) else { return }
+        guard forecastSource == .weatherKit, isStale(spot) else { return }
         isLoading = true
         try? await WeatherService.refresh(spot: spot, context: modelContext)
         isLoading = false
@@ -206,6 +220,12 @@ struct SpotConditionCard: View {
             name: String(localized: "地点プレビュー"), latitude: coord.latitude, longitude: coord.longitude
           )
         previewSpot = spot
+        guard forecastSource == .weatherKit else {
+          // 切り替え前に取った WeatherKit の予報を、保存する地点へ持ち越さない
+          spot.forecasts = []
+          spot.lastFetchedAt = nil
+          return
+        }
         isLoading = true
         let result = try? await WeatherService.previewForecast(
           latitude: coord.latitude, longitude: coord.longitude)

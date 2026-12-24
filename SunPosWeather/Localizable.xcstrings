@@ -1486,6 +1486,202 @@
           }
         }
       }
+    },
+    "Apple Weather（WeatherKit）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Weather (WeatherKit)"
+          }
+        }
+      }
+    },
+    "気象庁の発表予報" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JMA published forecast"
+          }
+        }
+      }
+    },
+    "この日の予報は発表されていません" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No forecast has been published for this day"
+          }
+        }
+      }
+    },
+    "雲量は発表されていないため、影の濃さと空の色には天気を反映しません" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JMA does not publish cloud cover, so shadows and sky color do not reflect the weather"
+          }
+        }
+      }
+    },
+    "出典：気象庁ホームページ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source: Japan Meteorological Agency website"
+          }
+        }
+      }
+    },
+    "この場所の予報区域が見つかりません（国外・海上など）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No forecast area found for this location (outside Japan, at sea, etc.)"
+          }
+        }
+      }
+    },
+    "この市町村は予報区域が分かれています。地点のある方を選んでください" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This municipality spans two forecast areas. Choose the one your spot is in"
+          }
+        }
+      }
+    },
+    "気象庁の予報を取得できませんでした" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load the JMA forecast"
+          }
+        }
+      }
+    },
+    "降水確率 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chance of rain %lld%%"
+          }
+        }
+      }
+    },
+    "日ごとの降水確率なし" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No daily chance of rain"
+          }
+        }
+      }
+    },
+    "降水確率（6時間ごと）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chance of rain (every 6 hours)"
+          }
+        }
+      }
+    },
+    "週間予報の信頼度 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekly forecast confidence %@"
+          }
+        }
+      }
+    },
+    "%@の予報（%@ %@ 発表）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forecast for %1$@ (issued by %2$@, %3$@)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@の予報（%2$@ %3$@ 発表）"
+          }
+        }
+      }
+    },
+    "予報の提供元" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forecast source"
+          }
+        }
+      }
+    },
+    "地点ごとの1時間ごとの予報です。雲量が影の濃さと空の色に反映されます。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hourly forecasts for each spot. Cloud cover is reflected in shadows and sky color."
+          }
+        }
+      }
+    },
+    "気象庁が区域ごとに発表した天気と降水確率を転載します。日本国内の地点だけで使えます。雲量は発表されていないため、影の濃さと空の色には天気を反映しません。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Republishes the weather and chance of rain that the Japan Meteorological Agency issues for each area, in Japanese. Available only for spots in Japan. Cloud cover is not published, so shadows and sky color do not reflect the weather."
+          }
+        }
+      }
+    },
+    "設定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "完了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "%@〜" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ –"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
