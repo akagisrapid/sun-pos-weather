@@ -39,6 +39,10 @@ struct SpotMapView: View {
   /// （端末のタイムゾーンで代用する）
   @State private var previewTimeZone: TimeZone?
   @State private var showSettings = false
+  @State private var mapCamera: MapCamera?
+  /// 太陽の線の長さ。地図の縮尺によらず画面上で `sunRayPoints` になるよう、カメラが止まるたびに測り直す
+  @State private var sunRayMeters: Double = 260
+  private let sunRayPoints: Double = 130
 
   private var previewCalendar: Calendar { .current(in: previewTimeZone ?? .current) }
 
@@ -54,101 +58,119 @@ struct SpotMapView: View {
 
   var body: some View {
     NavigationStack {
-      ZStack(alignment: .bottom) {
-        MapReader { proxy in
-          Map(position: $cameraPosition) {
-            UserAnnotation()
+      MapReader { proxy in
+        Map(position: $cameraPosition) {
+          UserAnnotation()
 
-            ForEach(spots) { spot in
-              let isHighlighted: Bool = {
-                if case .spot(let s) = preview { return s.id == spot.id }
-                return false
-              }()
-              let genre = spot.genre
-              let subjectAz = spot.subjectAzimuth
-              let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
+          ForEach(spots) { spot in
+            let isHighlighted: Bool = {
+              if case .spot(let s) = preview { return s.id == spot.id }
+              return false
+            }()
+            let genre = spot.genre
+            let subjectAz = spot.subjectAzimuth
+            let coord = CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude)
 
-              if genre.subjectAxisLabel != nil {
-                MapPolyline(coordinates: [coord, coord.offset(bearing: subjectAz, meters: 300)])
-                  .stroke(
-                    genre.axisColor.opacity(isHighlighted ? 1.0 : 0.65),
-                    lineWidth: isHighlighted ? 3 : 2)
-                Annotation("", coordinate: coord.offset(bearing: subjectAz, meters: 300)) {
-                  Image(
-                    systemName: genre.showsDirectionArrow
-                      ? "arrowtriangle.up.fill" : genre.subjectAxisIcon
-                  )
-                  .font(.system(size: 11, weight: .bold))
-                  .foregroundStyle(.white)
-                  .padding(5)
-                  .background(genre.axisColor.opacity(isHighlighted ? 1.0 : 0.65), in: Circle())
-                  .rotationEffect(.degrees(genre.showsDirectionArrow ? subjectAz : 0))
-                  .shadow(radius: 1)
-                }
-              }
-
-              Annotation(spot.name, coordinate: coord) {
-                Button {
-                  selectSpot(spot)
-                } label: {
-                  SpotPin(isSelected: isHighlighted, icon: genre.icon)
-                }
-              }
-            }
-
-            if let preview {
-              let coord = preview.coordinate
-              // ここは太陽の方位を線で示すだけなので雲量は使わない（0 を渡すと快晴と誤解される）
-              let condition = SunConditionCalculator.condition(
-                latitude: coord.latitude, longitude: coord.longitude,
-                date: previewDateTime, cloudCover: nil
-              )
-              let isBelowHorizon = condition.isBelowHorizon
-              let sunCoord = coord.offset(bearing: condition.sunAzimuth, meters: 260)
-
-              if case .coordinate = preview {
-                Annotation("", coordinate: coord) {
-                  Image(systemName: "mappin.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(.orange)
-                    .shadow(radius: 2)
-                }
-              }
-
-              MapPolyline(coordinates: [coord, sunCoord])
+            if genre.subjectAxisLabel != nil {
+              MapPolyline(coordinates: [coord, coord.offset(bearing: subjectAz, meters: 300)])
                 .stroke(
-                  isBelowHorizon ? Color.indigo.opacity(0.6) : Color.yellow,
-                  style: StrokeStyle(lineWidth: 3, dash: isBelowHorizon ? [6, 4] : []))
-              // 地平線下でも「太陽の方位」であることを保つ。月は計算していないため月アイコンは使わない
-              Annotation("", coordinate: sunCoord) {
-                Image(systemName: isBelowHorizon ? "sun.horizon.fill" : "sun.max.fill")
-                  .font(.system(size: 12, weight: .bold))
-                  .foregroundStyle(.white)
-                  .padding(6)
-                  .background(isBelowHorizon ? Color.indigo : Color.yellow, in: Circle())
-                  .shadow(radius: 1)
+                  genre.axisColor.opacity(isHighlighted ? 1.0 : 0.65),
+                  lineWidth: isHighlighted ? 3 : 2)
+              Annotation("", coordinate: coord.offset(bearing: subjectAz, meters: 300)) {
+                Image(
+                  systemName: genre.showsDirectionArrow
+                    ? "arrowtriangle.up.fill" : genre.subjectAxisIcon
+                )
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(5)
+                .background(genre.axisColor.opacity(isHighlighted ? 1.0 : 0.65), in: Circle())
+                .rotationEffect(.degrees(genre.showsDirectionArrow ? subjectAz : 0))
+                .shadow(radius: 1)
+              }
+            }
+
+            Annotation(spot.name, coordinate: coord) {
+              Button {
+                selectSpot(spot)
+              } label: {
+                SpotPin(isSelected: isHighlighted, icon: genre.icon)
               }
             }
           }
-          .mapStyle(.standard(elevation: .realistic))
-          .mapControls {
-            MapUserLocationButton()
-            MapCompass()
-            MapScaleView()
-          }
-          .onTapGesture { point in
-            if preview != nil {
-              preview = nil
-              return
+
+          if let preview {
+            let coord = preview.coordinate
+            // ここは太陽の方位を線で示すだけなので雲量は使わない（0 を渡すと快晴と誤解される）
+            let condition = SunConditionCalculator.condition(
+              latitude: coord.latitude, longitude: coord.longitude,
+              date: previewDateTime, cloudCover: nil
+            )
+            let isBelowHorizon = condition.isBelowHorizon
+            let sunCoord = coord.offset(bearing: condition.sunAzimuth, meters: sunRayMeters)
+
+            if case .coordinate = preview {
+              Annotation("", coordinate: coord) {
+                Image(systemName: "mappin.circle.fill")
+                  .font(.system(size: 20))
+                  .foregroundStyle(.orange)
+                  .shadow(radius: 2)
+              }
             }
-            if let coord = proxy.convert(point, from: .local) {
-              preview = .coordinate(coord)
-              previewTimeZone = nil
-              resetPreviewTime()
+
+            MapPolyline(coordinates: [coord, sunCoord])
+              .stroke(
+                isBelowHorizon ? Color.indigo.opacity(0.6) : Color.yellow,
+                style: StrokeStyle(lineWidth: 3, dash: isBelowHorizon ? [6, 4] : []))
+            // 地平線下でも「太陽の方位」であることを保つ。月は計算していないため月アイコンは使わない
+            Annotation("", coordinate: sunCoord) {
+              Image(systemName: isBelowHorizon ? "sun.horizon.fill" : "sun.max.fill")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(6)
+                .background(isBelowHorizon ? Color.indigo : Color.yellow, in: Circle())
+                .shadow(radius: 1)
             }
           }
         }
-
+        .mapStyle(.standard(elevation: .realistic))
+        .mapControls {
+          MapUserLocationButton()
+          MapCompass()
+          MapScaleView()
+        }
+        .onMapCameraChange(frequency: .onEnd) { context in
+          mapCamera = context.camera
+          if let from = proxy.convert(.zero, from: .local),
+            let to = proxy.convert(CGPoint(x: sunRayPoints, y: 0), from: .local)
+          {
+            let meters = MKMapPoint(from).distance(to: MKMapPoint(to))
+            if meters > 0 { sunRayMeters = meters }
+          }
+        }
+        .onTapGesture { point in
+          if preview != nil {
+            preview = nil
+            return
+          }
+          if let coord = proxy.convert(point, from: .local) {
+            preview = .coordinate(coord)
+            previewTimeZone = nil
+            resetPreviewTime()
+            // 縮尺は変えず、カードに隠れない範囲の中央へ寄せる
+            if let mapCamera {
+              withAnimation {
+                cameraPosition = .camera(
+                  MapCamera(
+                    centerCoordinate: coord, distance: mapCamera.distance,
+                    heading: mapCamera.heading, pitch: mapCamera.pitch))
+              }
+            }
+          }
+        }
+      }
+      // 重ねるだけだと地点と太陽の線がカードの裏に入る。地図の余白として渡し、中心を見えている範囲に合わせる
+      .safeAreaInset(edge: .bottom, spacing: 0) {
         if let preview {
           SpotConditionCard(
             preview: preview,

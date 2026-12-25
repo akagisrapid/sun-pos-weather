@@ -9,8 +9,9 @@ Please try the following.
 2. Cloud cover (with WeatherKit)
    - On the detail screen, move the time. Check that the cloud cover chart is stepped, and that shadow strength and sky color change hour by hour.
 
-3. Weekly forecast
-   - In the weekly forecast on the map card, check that you can read the dates of the days that aren't selected.
+3. Map card and sun line
+   - Tap the map and check that the spot and the sun line aren't hidden behind the card. Zoom in and out and check that the line stays visible.
+   - Use "Show forecast" on the card to open and close the forecast, and check that you can read the dates of the days that aren't selected.
 
 If you updated from 1.1, also check that your saved spots are still there.
 If something looks wrong, please report it along with the steps you took.

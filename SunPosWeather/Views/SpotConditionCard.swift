@@ -19,6 +19,8 @@ struct SpotConditionCard: View {
 
   @Environment(\.modelContext) private var modelContext
   @AppStorage(ForecastSource.storageKey) private var forecastSource = ForecastSource.weatherKit
+  /// 予報の欄は高さがあり、開いたままだと地図の太陽の線が見えにくい。閉じて始める
+  @AppStorage("mapCardShowsForecast") private var showsForecast = false
   @State private var isLoading = false
   /// 未登録座標のプレビュー用に取得した予報。地点として保存されるまで SwiftData には入れない
   @State private var previewForecasts: [ForecastSample] = []
@@ -119,13 +121,13 @@ struct SpotConditionCard: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 8) {
       header
 
-      if !weeklySummaries.isEmpty {
+      if showsForecast, !weeklySummaries.isEmpty {
         WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
       }
-      if forecastSource == .jma, let simulatorSpot {
+      if showsForecast, forecastSource == .jma, let simulatorSpot {
         JMAForecastSection(spot: simulatorSpot, selectedDay: $day, calendar: calendar)
           // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
           .id(simulatorSpot.id)
@@ -171,18 +173,30 @@ struct SpotConditionCard: View {
         .tint(.orange)
 
       SunConditionSummaryBar(condition: condition)
-      if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
-        Label(
-          "\(sunrise.shortTime(in: timeZone)) / \(sunset.shortTime(in: timeZone))",
-          systemImage: "sunrise"
-        )
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      } else {
-        Label("日の出入りなし", systemImage: "sunrise")
-          .font(.caption)
+      HStack {
+        if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
+          Label(
+            "\(sunrise.shortTime(in: timeZone)) / \(sunset.shortTime(in: timeZone))",
+            systemImage: "sunrise"
+          )
           .foregroundStyle(.secondary)
+        } else {
+          Label("日の出入りなし", systemImage: "sunrise")
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button {
+          withAnimation { showsForecast.toggle() }
+        } label: {
+          HStack(spacing: 4) {
+            Text(showsForecast ? "週間予報を閉じる" : "週間予報を開く")
+            Image(systemName: showsForecast ? "chevron.down" : "chevron.up")
+          }
+        }
+        // 予報が無いときは開いても何も出ない
+        .disabled(forecastSource == .weatherKit && weeklySummaries.isEmpty)
       }
+      .font(.caption)
       if forecastSource == .weatherKit { WeatherAttributionView() }
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
@@ -196,7 +210,7 @@ struct SpotConditionCard: View {
         .tint(.orange)
       }
     }
-    .padding(16)
+    .padding(12)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     .shadow(radius: 8)
     .task(id: "\(preview.id)-\(forecastSource.rawValue)") {
