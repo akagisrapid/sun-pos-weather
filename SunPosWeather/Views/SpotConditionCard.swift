@@ -30,6 +30,7 @@ struct SpotConditionCard: View {
   /// SwiftData には存在しない（`spot.modelContext == nil` で判別できる）。ユーザーが「保存」を押すまでは
   /// この場限りのオブジェクトで、探索中の向き変更が登録値を壊すことはない
   @State private var previewSpot: ShootingSpot?
+  @State private var conditionsHeight: CGFloat = 200
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
   @State private var showRenameAlert = false
@@ -124,80 +125,17 @@ struct SpotConditionCard: View {
     VStack(alignment: .leading, spacing: 8) {
       header
 
-      if showsForecast, !weeklySummaries.isEmpty {
-        WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
-      }
-      if showsForecast, forecastSource == .jma, let simulatorSpot {
-        JMAForecastSection(spot: simulatorSpot, selectedDay: $day, calendar: calendar)
-          // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
-          .id(simulatorSpot.id)
-      }
-
-      HStack {
-        Button {
-          showDatePicker = true
-        } label: {
-          Label(dayLabel, systemImage: "calendar")
-            .font(.subheadline)
-            .lineLimit(1)
-        }
-        .layoutPriority(1)
-        .popover(isPresented: $showDatePicker) {
-          DatePicker("日付", selection: $day, displayedComponents: .date)
-            .datePickerStyle(.graphical)
-            .environment(\.timeZone, timeZone)
-            .frame(minWidth: 320, minHeight: 360)
-            .padding()
-            .presentationCompactAdaptation(.popover)
-        }
-        Spacer()
-        // 予報がいつ時点のものかは、雲量の数字と同じ場所で見えないと意味がない
-        if forecastSource == .weatherKit {
-          ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
-        }
-        // 時差の表示は時刻の補足なので、横に並べず時刻の下に置く（英語では 1 行に収まらない）
-        VStack(alignment: .trailing, spacing: 0) {
-          Text(dateTime.shortTime(in: timeZone))
-            .font(.system(.body, design: .monospaced))
-            .foregroundStyle(.orange)
-          if let note = timeZone.localTimeNote(at: dateTime) {
-            Text(note)
-              .font(.caption2)
-              .foregroundStyle(.secondary)
+      // 画面が低いときは、地点名・閉じる・詳細のボタンを残して、間だけをスクロールさせる
+      ScrollView {
+        conditions
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            conditionsHeight = $0
           }
-        }
-        .lineLimit(1)
-        .layoutPriority(1)
       }
-      Slider(value: $hour, in: 0.0...23.75, step: 0.25)
-        .tint(.orange)
-
-      SunConditionSummaryBar(condition: condition)
-      HStack {
-        if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
-          Label(
-            "\(sunrise.shortTime(in: timeZone)) / \(sunset.shortTime(in: timeZone))",
-            systemImage: "sunrise"
-          )
-          .foregroundStyle(.secondary)
-        } else {
-          Label("日の出入りなし", systemImage: "sunrise")
-            .foregroundStyle(.secondary)
-        }
-        Spacer()
-        Button {
-          withAnimation { showsForecast.toggle() }
-        } label: {
-          HStack(spacing: 4) {
-            Text(showsForecast ? "週間予報を閉じる" : "週間予報を開く")
-            Image(systemName: showsForecast ? "chevron.down" : "chevron.up")
-          }
-        }
-        // 予報が無いときは開いても何も出ない
-        .disabled(forecastSource == .weatherKit && weeklySummaries.isEmpty)
-      }
-      .font(.caption)
-      if forecastSource == .weatherKit { WeatherAttributionView() }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(maxHeight: conditionsHeight)
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
@@ -211,7 +149,11 @@ struct SpotConditionCard: View {
       }
     }
     .padding(12)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    // `.background(.regularMaterial, in:)` だと、スクロール領域の中の `.secondary` の文字
+    // （日の出入り・気象庁の発表元）が描かれないことがある（iOS 27.2 のシミュレータで確認）
+    .background {
+      RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.regularMaterial)
+    }
     .shadow(radius: 8)
     .task(id: "\(preview.id)-\(forecastSource.rawValue)") {
       switch preview {
@@ -253,6 +195,95 @@ struct SpotConditionCard: View {
         }
         spot.lastFetchedAt = previewFetchedAt
         isLoading = false
+      }
+    }
+  }
+
+  private var conditions: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if showsForecast, !weeklySummaries.isEmpty {
+        WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
+      }
+
+      HStack {
+        Button {
+          showDatePicker = true
+        } label: {
+          Label(dayLabel, systemImage: "calendar")
+            .font(.subheadline)
+            .lineLimit(1)
+        }
+        .layoutPriority(1)
+        .popover(isPresented: $showDatePicker) {
+          DatePicker("日付", selection: $day, displayedComponents: .date)
+            .datePickerStyle(.graphical)
+            .environment(\.timeZone, timeZone)
+            .frame(minWidth: 320, minHeight: 360)
+            .padding()
+            .presentationCompactAdaptation(.popover)
+        }
+        Spacer()
+        // 予報がいつ時点のものかは、雲量の数字と同じ場所で見えないと意味がない
+        if forecastSource == .weatherKit {
+          ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
+        }
+        // 時差の表示は時刻の補足なので、横に並べず時刻の下に置く（英語では 1 行に収まらない）
+        VStack(alignment: .trailing, spacing: 0) {
+          Text(dateTime.shortTime(in: timeZone))
+            .font(.system(.body, design: .monospaced))
+            .foregroundStyle(.orange)
+          if let note = timeZone.localTimeNote(at: dateTime) {
+            Text(note)
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+          }
+        }
+        .lineLimit(1)
+        .layoutPriority(1)
+      }
+      Slider(value: $hour, in: 0.0...23.75, step: 0.25)
+        .tint(.orange)
+
+      SunConditionSummaryBar(
+        condition: condition,
+        jmaDay: forecastSource == .jma
+          ? simulatorSpot?.jmaForecast?.day(on: dateTime, calendar: calendar) : nil)
+      HStack {
+        if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
+          Label(
+            "\(sunrise.shortTime(in: timeZone)) / \(sunset.shortTime(in: timeZone))",
+            systemImage: "sunrise"
+          )
+          .foregroundStyle(.secondary)
+        } else {
+          Label("日の出入りなし", systemImage: "sunrise")
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button {
+          withAnimation { showsForecast.toggle() }
+        } label: {
+          HStack(spacing: 4) {
+            Text(showsForecast ? "週間予報を閉じる" : "週間予報を開く")
+            Image(systemName: showsForecast ? "chevron.down" : "chevron.up")
+          }
+        }
+        // 予報が無いときは開いても何も出ない
+        .disabled(forecastSource == .weatherKit && weeklySummaries.isEmpty)
+      }
+      .font(.caption)
+      switch forecastSource {
+      case .weatherKit:
+        WeatherAttributionView()
+      case .jma:
+        // 閉じていても外さない。予報の取得と、上の「この日の天気」の出典表示を受け持っている
+        if let simulatorSpot {
+          JMAForecastSection(
+            spot: simulatorSpot, selectedDay: $day, calendar: calendar, isExpanded: showsForecast
+          )
+          // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
+          .id(simulatorSpot.id)
+        }
       }
     }
   }

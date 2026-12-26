@@ -33,6 +33,16 @@ nonisolated struct JMAForecast: Codable, Equatable {
   let days: [Day]
   let sourceURL: URL
   let fetchedAt: Date
+
+  /// `date` の日の予報。発表が無い日は nil（前後の日で代用しない）
+  func day(on date: Date, calendar: Calendar) -> Day? {
+    days.first { calendar.isDate($0.date, inSameDayAs: date) }
+  }
+}
+
+nonisolated extension JMAForecast.Day {
+  /// 天気コードの名称（「晴後曇」）。表に無いコードは「—」
+  var weatherLabel: String { JMAForecastService.weatherLabel(code: weatherCode) ?? "—" }
 }
 
 /// 気象庁の予報区域の対応表（`area.json`）のうち使う部分

@@ -46,11 +46,14 @@ struct SimulatorCanvas: View {
   /// 影を実寸（`mapMetersPerRadius` の縮尺）で描く。現地のどこまで影が掛かるかを、
   /// 別の地図に線を引かずにこの図の中で読めるようにするため
   var mapCenter: CLLocationCoordinate2D? = nil
+  /// 予報の提供元が雲量を出しているか（`LightGeometry.description` にそのまま渡す）
+  var publishesCloudCover = true
 
   init(
     genre: SpotGenre, subjectAzimuth: Double?, cameraAzimuth: Double?,
     sunAzimuth: Double, sunElevation: Double, cloudCover: Int?, isOccludedByRidge: Bool = false,
-    fovDegrees: Double = 40, style: Style = .full, mapCenter: CLLocationCoordinate2D? = nil
+    fovDegrees: Double = 40, style: Style = .full, mapCenter: CLLocationCoordinate2D? = nil,
+    publishesCloudCover: Bool = true
   ) {
     self.genre = genre
     self.subjectAzimuth = subjectAzimuth
@@ -62,6 +65,7 @@ struct SimulatorCanvas: View {
     self.fovDegrees = fovDegrees
     self.style = style
     self.mapCenter = mapCenter
+    self.publishesCloudCover = publishesCloudCover
   }
 
   /// 地図背景の縮尺（円盤の半径が何メートルか）。影の上限（高さの 6 倍）が円盤に
@@ -535,7 +539,8 @@ struct SimulatorCanvas: View {
   private func drawIncidenceCaption(
     ctx: GraphicsContext, size: CGSize, center: CGPoint, radius: CGFloat
   ) {
-    let text = LightGeometry.description(illumination: illumination, cloudCover: cloudCover)
+    let text = LightGeometry.description(
+      illumination: illumination, cloudCover: cloudCover, publishesCloudCover: publishesCloudCover)
     let color: Color
     switch illumination {
     case .sunlit:

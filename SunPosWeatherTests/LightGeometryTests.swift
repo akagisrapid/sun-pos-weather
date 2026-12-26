@@ -230,6 +230,22 @@ struct LightGeometryTests {
     #expect(text.contains("不明"))
   }
 
+  /// 雲量をもともと出さない提供元では、影のことは言わず向きだけを言う（快晴の文言にもしない）
+  @Test func descriptionOmitsShadowsWhenCloudCoverIsNeverPublished() {
+    for camera in [0.0, nil] {
+      let sunlit = LightGeometry.illumination(
+        cameraAzimuth: camera, sunAzimuth: 180, sunElevation: 30)
+      #expect(
+        LightGeometry.description(
+          illumination: sunlit, cloudCover: nil, publishesCloudCover: false) == sunlit.label)
+    }
+    // 直射光が無いことは雲量と関係なく言う
+    let dark = LightGeometry.illumination(cameraAzimuth: 0, sunAzimuth: 180, sunElevation: -4)
+    #expect(
+      LightGeometry.description(illumination: dark, cloudCover: nil, publishesCloudCover: false)
+        == LightGeometry.description(illumination: dark, cloudCover: nil))
+  }
+
   @Test func descriptionIgnoresCloudsBelowHorizon() {
     // 地平線下では雲量に関係なく直射光が無い
     let dark = LightGeometry.illumination(cameraAzimuth: 0, sunAzimuth: 180, sunElevation: -4)

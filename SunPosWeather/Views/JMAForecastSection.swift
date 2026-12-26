@@ -10,6 +10,8 @@ struct JMAForecastSection: View {
   let spot: ShootingSpot
   @Binding var selectedDay: Date
   let calendar: Calendar
+  /// false のときは、出典・区域名・発表時刻（とエラー）だけを出す
+  var isExpanded = true
 
   @Environment(\.modelContext) private var modelContext
   @State private var isLoading = false
@@ -24,14 +26,16 @@ struct JMAForecastSection: View {
   }
 
   private var selected: JMAForecast.Day? {
-    days.first { calendar.isDate($0.date, inSameDayAs: selectedDay) }
+    forecast?.day(on: selectedDay, calendar: calendar)
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Text("気象庁の発表予報")
-          .font(.caption.bold())
+        if let forecast {
+          Link("出典：気象庁ホームページ", destination: forecast.sourceURL)
+            .font(.caption2)
+        }
         Spacer()
         Button {
           Task { await fetch() }
@@ -47,10 +51,11 @@ struct JMAForecastSection: View {
 
       errorView
 
-      if !days.isEmpty {
-        strip
+      if forecast != nil {
+        if isExpanded, !days.isEmpty { strip }
         if let selected {
-          detail(selected)
+          if isExpanded { detail(selected) }
+          credit(selected)
         } else {
           Text("この日の予報は発表されていません")
             .font(.caption)
@@ -58,13 +63,6 @@ struct JMAForecastSection: View {
         }
       }
 
-      Text("雲量は発表されていないため、影の濃さと空の色には天気を反映しません")
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-      if let forecast {
-        Link("出典：気象庁ホームページ", destination: forecast.sourceURL)
-          .font(.caption2)
-      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .task(id: spot.id) {
@@ -124,7 +122,7 @@ struct JMAForecastSection: View {
           .font(.caption2.weight(isSelected ? .bold : .regular))
           .foregroundStyle(isSelected ? Color.orange : .primary)
           .lineLimit(1)
-        Text(JMAForecastService.weatherLabel(code: day.weatherCode) ?? "—")
+        Text(day.weatherLabel)
           .font(.caption2)
           .multilineTextAlignment(.center)
           .lineLimit(3)
@@ -153,7 +151,7 @@ struct JMAForecastSection: View {
 
   private func detail(_ day: JMAForecast.Day) -> some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text(day.weatherText ?? JMAForecastService.weatherLabel(code: day.weatherCode) ?? "—")
+      Text(day.weatherText ?? day.weatherLabel)
         .font(.subheadline)
         .fixedSize(horizontal: false, vertical: true)
       if !day.rainChances.isEmpty {
@@ -181,11 +179,14 @@ struct JMAForecastSection: View {
           .font(.caption2)
           .foregroundStyle(.secondary)
       }
-      Text("\(day.areaName)の予報（\(day.publishingOffice) \(reportedText(day.reportedAt)) 発表）")
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
     }
+  }
+
+  private func credit(_ day: JMAForecast.Day) -> some View {
+    Text("\(day.areaName)の予報（\(day.publishingOffice) \(reportedText(day.reportedAt)) 発表）")
+      .font(.caption2)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private func reportedText(_ date: Date) -> String {

@@ -1,7 +1,8 @@
 Please try the following.
 
 1. Switching the forecast source
-   - Tap the gear at the top left of the map, choose "JMA published forecast", then open a spot in Japan. Check that the weather and chance of precipitation appear with the area name, issuing office, issue time, and source.
+   - Tap the gear at the top left of the map, choose "JMA published forecast", then tap a spot in Japan. Check that "Day's weather" appears in place of cloud cover, with the area name, issuing office, issue time, and source.
+   - Change the date and check that "Day's weather" changes too. Tap "Show forecast" and check that the weather and chance of rain appear for each day.
    - For a spot in a municipality that spans two forecast areas, such as Sendai, check that you can choose the area.
    - For a spot outside Japan or at sea, check that you see "No forecast area found for this location".
    - Switch back to "Apple Weather (WeatherKit)" and check that cloud cover appears again.
@@ -11,6 +12,7 @@ Please try the following.
 
 3. Map card and sun line
    - Tap the map and check that the spot and the sun line aren't hidden behind the card. Zoom in and out and check that the line stays visible.
+   - Turn your iPhone sideways. Check that the card moves to the right and that the spot and the sun line stay visible. If the card's contents don't fit, check that you can scroll them.
    - Use "Show forecast" on the card to open and close the forecast, and check that you can read the dates of the days that aren't selected.
 
 If you updated from 1.1, also check that your saved spots are still there.

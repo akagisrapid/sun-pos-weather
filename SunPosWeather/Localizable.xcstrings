@@ -1507,22 +1507,22 @@
         }
       }
     },
+    "この日の天気" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day's weather"
+          }
+        }
+      }
+    },
     "この日の予報は発表されていません" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No forecast has been published for this day"
-          }
-        }
-      }
-    },
-    "雲量は発表されていないため、影の濃さと空の色には天気を反映しません" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "JMA does not publish cloud cover, so shadows and sky color do not reflect the weather"
           }
         }
       }
@@ -1643,12 +1643,12 @@
         }
       }
     },
-    "気象庁が区域ごとに発表した天気と降水確率を転載します。日本国内の地点だけで使えます。雲量は発表されていないため、影の濃さと空の色には天気を反映しません。" : {
+    "気象庁が区域ごとに発表した天気と降水確率を転載します。日本国内の地点だけで使えます。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Republishes the weather and chance of rain that the Japan Meteorological Agency issues for each area, in Japanese. Available only for spots in Japan. Cloud cover is not published, so shadows and sky color do not reflect the weather."
+            "value" : "Republishes the weather and chance of rain that the Japan Meteorological Agency issues for each area, in Japanese. Available only for spots in Japan."
           }
         }
       }
