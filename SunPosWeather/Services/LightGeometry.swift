@@ -333,10 +333,16 @@ enum LightGeometry {
   /// - Parameter visibilityMeters: 視程。**抜けているときは何も足さない**。
   ///   毎回「遠景まで抜ける」と書いても情報にならず、霞んでいる日の警告色が薄れる。
   ///   足すのは実際に遠景が失われる `haze` / `fog` のときだけ
+  /// - Parameter publishesCloudCover: 予報の提供元が雲量を出しているか。気象庁の発表予報のように
+  ///   もともと雲量が無いなら、毎回「影の出方は不明」と断らず、光の向きだけを言う
   static func description(
-    illumination: Illumination, cloudCover: Int?, visibilityMeters: Double? = nil
+    illumination: Illumination, cloudCover: Int?, visibilityMeters: Double? = nil,
+    publishesCloudCover: Bool = true
   ) -> String {
-    let base = directionDescription(illumination: illumination, cloudCover: cloudCover)
+    let base =
+      publishesCloudCover || cloudCover != nil || !illumination.hasDirectSun
+      ? directionDescription(illumination: illumination, cloudCover: cloudCover)
+      : illumination.label
     switch clarity(visibilityMeters: visibilityMeters) {
     case .haze, .fog:
       return String(localized: "\(base) ・ \(clarity(visibilityMeters: visibilityMeters).label)")

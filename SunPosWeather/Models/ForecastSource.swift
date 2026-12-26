@@ -10,6 +10,9 @@ enum ForecastSource: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
 
+  /// 雲量を出している提供元か。気象庁の府県天気予報・週間天気予報には雲量が無い
+  var publishesCloudCover: Bool { self == .weatherKit }
+
   var label: String {
     switch self {
     case .weatherKit: return String(localized: "Apple Weather（WeatherKit）")

@@ -32,11 +32,9 @@ struct JMAForecastSection: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        if isExpanded {
-          Text("気象庁の発表予報")
-            .font(.caption.bold())
-        } else {
-          sourceLink
+        if let forecast {
+          Link("出典：気象庁ホームページ", destination: forecast.sourceURL)
+            .font(.caption2)
         }
         Spacer()
         Button {
@@ -65,20 +63,11 @@ struct JMAForecastSection: View {
         }
       }
 
-      if isExpanded { sourceLink }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .task(id: spot.id) {
       let age = forecast.map { Date().timeIntervalSince($0.fetchedAt) } ?? .infinity
       if age > WeatherService.cacheInterval { await fetch() }
-    }
-  }
-
-  @ViewBuilder
-  private var sourceLink: some View {
-    if let forecast {
-      Link("出典：気象庁ホームページ", destination: forecast.sourceURL)
-        .font(.caption2)
     }
   }
 

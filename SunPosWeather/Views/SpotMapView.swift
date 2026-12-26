@@ -40,9 +40,15 @@ struct SpotMapView: View {
   @State private var previewTimeZone: TimeZone?
   @State private var showSettings = false
   @State private var mapCamera: MapCamera?
-  /// 太陽の線の長さ。地図の縮尺によらず画面上で `sunRayPoints` になるよう、カメラが止まるたびに測り直す
-  @State private var sunRayMeters: Double = 260
-  private let sunRayPoints: Double = 130
+  /// 画面上の 1pt が何メートルか。カメラが止まるたびに測り直す
+  @State private var metersPerPoint: Double = 2
+  /// カードやバーに隠れていない地図の高さ
+  @State private var visibleMapHeight: Double = 600
+  /// 太陽の線の長さ。地図の縮尺によらず画面上で 130pt にし、カードが高くて収まらないときは縮める。
+  /// 地点は見えている範囲の中央にあるので、使えるのは高さの半分から太陽のアイコンと地図の帰属表示を引いた分
+  private var sunRayMeters: Double {
+    metersPerPoint * min(130, max(24, visibleMapHeight / 2 - 32))
+  }
 
   private var previewCalendar: Calendar { .current(in: previewTimeZone ?? .current) }
 
@@ -142,10 +148,10 @@ struct SpotMapView: View {
         .onMapCameraChange(frequency: .onEnd) { context in
           mapCamera = context.camera
           if let from = proxy.convert(.zero, from: .local),
-            let to = proxy.convert(CGPoint(x: sunRayPoints, y: 0), from: .local)
+            let to = proxy.convert(CGPoint(x: 100, y: 0), from: .local)
           {
             let meters = MKMapPoint(from).distance(to: MKMapPoint(to))
-            if meters > 0 { sunRayMeters = meters }
+            if meters > 0 { metersPerPoint = meters / 100 }
           }
         }
         .onTapGesture { point in
@@ -169,6 +175,7 @@ struct SpotMapView: View {
           }
         }
       }
+      .onGeometryChange(for: Double.self) { $0.size.height } action: { visibleMapHeight = $0 }
       // 重ねるだけだと地点と太陽の線がカードの裏に入る。地図の余白として渡し、中心を見えている範囲に合わせる
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if let preview {

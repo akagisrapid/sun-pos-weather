@@ -472,7 +472,8 @@ struct InteractiveSimulatorView: View {
         Label(
           LightGeometry.description(
             illumination: illumination, cloudCover: condition.cloudCover,
-            visibilityMeters: condition.visibilityMeters),
+            visibilityMeters: condition.visibilityMeters,
+            publishesCloudCover: forecastSource.publishesCloudCover),
           systemImage: condition.isBelowHorizon ? "moon.stars" : "sun.max.fill"
         )
         .font(.caption.bold())
@@ -675,7 +676,8 @@ struct InteractiveSimulatorView: View {
       // 3D と同じレンズで扇を描く。上の 3D に写っている範囲がそのまま扇の中身になる
       fovDegrees: fovDegrees,
       // 実寸の影は円盤の下に敷いた地図の上で読む
-      mapCenter: spotCoord
+      mapCenter: spotCoord,
+      publishesCloudCover: forecastSource.publishesCloudCover
     )
     .aspectRatio(1, contentMode: .fit)
     .padding(.horizontal, 40)
