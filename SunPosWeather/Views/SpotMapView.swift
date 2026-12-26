@@ -93,6 +93,7 @@ struct SpotMapView: View {
                   day: $previewDay,
                   hour: $previewHour,
                   timeZone: previewTimeZone ?? .current,
+                  isCompact: isCardBeside,
                   onSave: { spot in quickSave(spot) },
                   onDelete: { spot in deleteSpot(spot) },
                   onClose: { self.preview = nil }

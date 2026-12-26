@@ -10,8 +10,10 @@ struct JMAForecastSection: View {
   let spot: ShootingSpot
   @Binding var selectedDay: Date
   let calendar: Calendar
-  /// false のときは、出典・区域名・発表時刻（とエラー）だけを出す
+  /// false のときは、予報の中身を出さず、取得と、取得できないときの説明だけを受け持つ
   var isExpanded = true
+  /// 出典・区域名・発表時刻（`JMACredit`）をこの欄に出すか。false にするなら呼び出し側で必ず出す
+  var showsCredit = true
 
   @Environment(\.modelContext) private var modelContext
   @State private var isLoading = false
@@ -31,12 +33,8 @@ struct JMAForecastSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack {
-        if let forecast {
-          Link("出典：気象庁ホームページ", destination: forecast.sourceURL)
-            .font(.caption2)
-        }
-        Spacer()
+      // 地図のカード（showsCredit == false）は取得時刻を日付の行に出すので、取り直しが要るときだけ出す
+      if showsCredit || forecast == nil || error != nil {
         Button {
           Task { await fetch() }
         } label: {
@@ -47,6 +45,7 @@ struct JMAForecastSection: View {
           }
         }
         .disabled(isLoading)
+        .frame(maxWidth: .infinity, alignment: .trailing)
       }
 
       errorView
@@ -55,7 +54,6 @@ struct JMAForecastSection: View {
         if isExpanded, !days.isEmpty { strip }
         if let selected {
           if isExpanded { detail(selected) }
-          credit(selected)
         } else {
           Text("この日の予報は発表されていません")
             .font(.caption)
@@ -63,6 +61,7 @@ struct JMAForecastSection: View {
         }
       }
 
+      if showsCredit { JMACredit(spot: spot, day: selectedDay, calendar: calendar) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .task(id: spot.id) {
@@ -182,19 +181,6 @@ struct JMAForecastSection: View {
     }
   }
 
-  private func credit(_ day: JMAForecast.Day) -> some View {
-    Text("\(day.areaName)の予報（\(day.publishingOffice) \(reportedText(day.reportedAt)) 発表）")
-      .font(.caption2)
-      .foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private func reportedText(_ date: Date) -> String {
-    date.formatted(
-      Date.FormatStyle(timeZone: JMAForecastService.timeZone)
-        .month(.defaultDigits).day().hour().minute())
-  }
-
   private func fetch() async {
     isLoading = true
     defer { isLoading = false }
@@ -208,5 +194,35 @@ struct JMAForecastSection: View {
     } catch {
       if !Task.isCancelled { self.error = .invalidResponse }
     }
+  }
+}
+
+/// 気象庁の予報に必ず添える、区域名・発表官署・発表時刻と出典。
+/// 予報を画面に出すところでは、これも見える位置に置く
+struct JMACredit: View {
+  let spot: ShootingSpot
+  let day: Date
+  let calendar: Calendar
+
+  var body: some View {
+    if let forecast = spot.jmaForecast {
+      VStack(alignment: .leading, spacing: 2) {
+        if let day = forecast.day(on: day, calendar: calendar) {
+          Text(
+            "\(day.areaName)の予報（\(day.publishingOffice) \(reportedText(day.reportedAt)) 発表）"
+          )
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        }
+        Link("出典：気象庁ホームページ", destination: forecast.sourceURL)
+      }
+      .font(.caption2)
+    }
+  }
+
+  private func reportedText(_ date: Date) -> String {
+    date.formatted(
+      Date.FormatStyle(timeZone: JMAForecastService.timeZone)
+        .month(.defaultDigits).day().hour().minute())
   }
 }
