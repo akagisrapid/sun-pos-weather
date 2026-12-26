@@ -1682,6 +1682,26 @@
           }
         }
       }
+    },
+    "週間予報を開く" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show forecast"
+          }
+        }
+      }
+    },
+    "週間予報を閉じる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide forecast"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
