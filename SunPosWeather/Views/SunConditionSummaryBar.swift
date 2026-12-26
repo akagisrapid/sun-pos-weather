@@ -4,6 +4,9 @@ import SwiftUI
 /// InteractiveSimulatorView / SpotConditionCard から利用
 struct SunConditionSummaryBar: View {
   let condition: SunCondition
+  /// 気象庁モードで雲量の代わりに出す、選んでいる**日**の発表予報。発表が無い日は nil。
+  /// 出典・区域名・発表時刻は、同じ画面に置く `JMAForecastSection` が出す
+  let jmaDay: JMAForecast.Day?
   @AppStorage(ForecastSource.storageKey) private var forecastSource = ForecastSource.weatherKit
 
   var body: some View {
@@ -15,18 +18,28 @@ struct SunConditionSummaryBar: View {
         value: String(format: "%.0f°", condition.sunElevation)
       )
       Divider().frame(height: 40)
-      cell(
-        icon: SunConditionCalculator.cloudIcon(condition.cloudCover),
-        iconColor: condition.cloudCover == nil ? .secondary : .blue,
-        // WeatherKit の天気が取れていればそちらを優先する。雨・霧は雲量からは導けないため、
-        // 「曇り 85%」より「にわか雨 85%」の方が起きることを正しく言える
-        // 気象庁の発表予報には雲量が無い。「予報なし」と出すと、並べて出している発表予報と食い違う
-        label: forecastSource == .jma
-          ? String(localized: "雲量")
-          : ForecastCondition.label(for: condition.conditionCode)
+      if forecastSource == .jma {
+        // 発表は1日単位なので、選んでいる時刻の天気に見えないよう「この日の」と付ける。
+        // 天気のアイコンは付けない（「晴後雨」を1つの絵にすると、発表の意味を変えてしまう）
+        cell(
+          icon: "calendar",
+          iconColor: .secondary,
+          label: String(localized: "この日の天気"),
+          value: jmaDay?.weatherLabel ?? "—",
+          valueFont: .headline,
+          valueLineLimit: 2
+        )
+      } else {
+        cell(
+          icon: SunConditionCalculator.cloudIcon(condition.cloudCover),
+          iconColor: condition.cloudCover == nil ? .secondary : .blue,
+          // WeatherKit の天気が取れていればそちらを優先する。雨・霧は雲量からは導けないため、
+          // 「曇り 85%」より「にわか雨 85%」の方が起きることを正しく言える
+          label: ForecastCondition.label(for: condition.conditionCode)
             ?? SunConditionCalculator.cloudLabel(condition.cloudCover),
-        value: condition.cloudCover.map { "\($0)%" } ?? "—"
-      )
+          value: condition.cloudCover.map { "\($0)%" } ?? "—"
+        )
+      }
       if let visibility = condition.visibilityMeters {
         Divider().frame(height: 40)
         cell(
@@ -50,7 +63,10 @@ struct SunConditionSummaryBar: View {
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
   }
 
-  private func cell(icon: String, iconColor: Color, label: String, value: String) -> some View {
+  private func cell(
+    icon: String, iconColor: Color, label: String, value: String,
+    valueFont: Font = .system(.title2, design: .monospaced).bold(), valueLineLimit: Int = 1
+  ) -> some View {
     VStack(spacing: 2) {
       HStack(spacing: 3) {
         Image(systemName: icon).foregroundStyle(iconColor)
@@ -58,8 +74,10 @@ struct SunConditionSummaryBar: View {
       }
       .font(.caption)
       Text(value)
-        .font(.system(.title2, design: .monospaced).bold())
+        .font(valueFont)
         .foregroundStyle(.primary)
+        .multilineTextAlignment(.center)
+        .lineLimit(valueLineLimit)
     }
     // セルは最大4つ（仰角・雲量・視程・降水）まで増えるので、狭い端末では縮めて収める
     .lineLimit(1)

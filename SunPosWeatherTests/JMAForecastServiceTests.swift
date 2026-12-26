@@ -53,6 +53,16 @@ struct JMAForecastServiceTests {
     #expect(days[2].reportedAt == days[0].reportedAt.addingTimeInterval(-6 * 3600))
   }
 
+  @Test func dayWithoutForecastIsNotFilledFromNeighbors() throws {
+    let forecast = try parse()
+    let calendar = Calendar.current(in: JMAForecastService.timeZone)
+    let last = try #require(forecast.days.last)
+    // 夜遅い時刻でも、その日の予報を返す
+    #expect(
+      forecast.day(on: last.date.addingTimeInterval(23.75 * 3600), calendar: calendar) == last)
+    #expect(forecast.day(on: last.date.addingTimeInterval(24 * 3600), calendar: calendar) == nil)
+  }
+
   @Test func unknownAreaIsAnErrorNotAnotherAreasForecast() {
     #expect(throws: JMAForecastService.JMAError.invalidResponse) { try parse(area: "999999") }
   }

@@ -463,7 +463,10 @@ struct InteractiveSimulatorView: View {
 
   private var summarySection: some View {
     VStack(spacing: 8) {
-      SunConditionSummaryBar(condition: condition)
+      SunConditionSummaryBar(
+        condition: condition,
+        jmaDay: forecastSource == .jma
+          ? spot.jmaForecast?.day(on: currentDate, calendar: spot.calendar) : nil)
 
       HStack(alignment: .firstTextBaseline) {
         Label(

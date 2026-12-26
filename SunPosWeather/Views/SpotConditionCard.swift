@@ -127,11 +127,6 @@ struct SpotConditionCard: View {
       if showsForecast, !weeklySummaries.isEmpty {
         WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
       }
-      if showsForecast, forecastSource == .jma, let simulatorSpot {
-        JMAForecastSection(spot: simulatorSpot, selectedDay: $day, calendar: calendar)
-          // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
-          .id(simulatorSpot.id)
-      }
 
       HStack {
         Button {
@@ -172,7 +167,10 @@ struct SpotConditionCard: View {
       Slider(value: $hour, in: 0.0...23.75, step: 0.25)
         .tint(.orange)
 
-      SunConditionSummaryBar(condition: condition)
+      SunConditionSummaryBar(
+        condition: condition,
+        jmaDay: forecastSource == .jma
+          ? simulatorSpot?.jmaForecast?.day(on: dateTime, calendar: calendar) : nil)
       HStack {
         if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
           Label(
@@ -197,7 +195,19 @@ struct SpotConditionCard: View {
         .disabled(forecastSource == .weatherKit && weeklySummaries.isEmpty)
       }
       .font(.caption)
-      if forecastSource == .weatherKit { WeatherAttributionView() }
+      switch forecastSource {
+      case .weatherKit:
+        WeatherAttributionView()
+      case .jma:
+        // 閉じていても外さない。予報の取得と、上の「この日の天気」の出典表示を受け持っている
+        if let simulatorSpot {
+          JMAForecastSection(
+            spot: simulatorSpot, selectedDay: $day, calendar: calendar, isExpanded: showsForecast
+          )
+          // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
+          .id(simulatorSpot.id)
+        }
+      }
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい

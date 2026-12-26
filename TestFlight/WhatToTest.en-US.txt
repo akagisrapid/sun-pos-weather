@@ -1,7 +1,8 @@
 Please try the following.
 
 1. Switching the forecast source
-   - Tap the gear at the top left of the map, choose "JMA published forecast", then open a spot in Japan. Check that the weather and chance of precipitation appear with the area name, issuing office, issue time, and source.
+   - Tap the gear at the top left of the map, choose "JMA published forecast", then tap a spot in Japan. Check that "Day's weather" appears in place of cloud cover, with the area name, issuing office, issue time, and source.
+   - Change the date and check that "Day's weather" changes too. Tap "Show forecast" and check that the weather and chance of rain appear for each day.
    - For a spot in a municipality that spans two forecast areas, such as Sendai, check that you can choose the area.
    - For a spot outside Japan or at sea, check that you see "No forecast area found for this location".
    - Switch back to "Apple Weather (WeatherKit)" and check that cloud cover appears again.
