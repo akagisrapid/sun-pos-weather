@@ -30,6 +30,7 @@ struct SpotConditionCard: View {
   /// SwiftData には存在しない（`spot.modelContext == nil` で判別できる）。ユーザーが「保存」を押すまでは
   /// この場限りのオブジェクトで、探索中の向き変更が登録値を壊すことはない
   @State private var previewSpot: ShootingSpot?
+  @State private var conditionsHeight: CGFloat = 200
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
   @State private var showRenameAlert = false
@@ -124,6 +125,82 @@ struct SpotConditionCard: View {
     VStack(alignment: .leading, spacing: 8) {
       header
 
+      // 画面が低いときは、地点名・閉じる・詳細のボタンを残して、間だけをスクロールさせる
+      ScrollView {
+        conditions
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            conditionsHeight = $0
+          }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(maxHeight: conditionsHeight)
+
+      // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
+      // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
+      if let simSpot = simulatorSpot {
+        NavigationLink(destination: InteractiveSimulatorView(spot: simSpot, onSave: onSave)) {
+          Label("詳細を見る（1日の推移）", systemImage: "sun.and.horizon")
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.orange)
+      }
+    }
+    .padding(12)
+    // `.background(.regularMaterial, in:)` だと、スクロール領域の中の `.secondary` の文字
+    // （日の出入り・気象庁の発表元）が描かれないことがある（iOS 27.2 のシミュレータで確認）
+    .background {
+      RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.regularMaterial)
+    }
+    .shadow(radius: 8)
+    .task(id: "\(preview.id)-\(forecastSource.rawValue)") {
+      switch preview {
+      case .spot(let spot):
+        previewForecasts = []
+        guard forecastSource == .weatherKit, isStale(spot) else { return }
+        isLoading = true
+        try? await WeatherService.refresh(spot: spot, context: modelContext)
+        isLoading = false
+      case .coordinate(let coord):
+        // 別の座標の予報を残さないよう、取得前に必ず捨てる
+        previewForecasts = []
+        previewFetchedAt = nil
+        // 既に previewSpot があれば使い回す。ここで毎回作り直すと、InteractiveSimulatorView で
+        // 決めた進行方向（subjectAzimuth）が「詳細を見る→戻る→もう一度詳細を見る」のたびに
+        // 消えてしまう（.task(id:) はビューの再表示のたびに再実行されうる）
+        let spot =
+          previewSpot
+          ?? ShootingSpot(
+            name: String(localized: "地点プレビュー"), latitude: coord.latitude, longitude: coord.longitude
+          )
+        previewSpot = spot
+        guard forecastSource == .weatherKit else {
+          // 切り替え前に取った WeatherKit の予報を、保存する地点へ持ち越さない
+          spot.forecasts = []
+          spot.lastFetchedAt = nil
+          return
+        }
+        isLoading = true
+        let result = try? await WeatherService.previewForecast(
+          latitude: coord.latitude, longitude: coord.longitude)
+        previewForecasts = result?.samples ?? []
+        previewFetchedAt = previewForecasts.isEmpty ? nil : result?.fetchedAt
+        spot.forecasts = previewForecasts.map { sample in
+          HourlyForecast(
+            time: sample.time, cloudCover: sample.cloudCover,
+            precipitationProbability: sample.precipitationProbability,
+            visibilityMeters: sample.visibilityMeters, conditionCode: sample.conditionCode)
+        }
+        spot.lastFetchedAt = previewFetchedAt
+        isLoading = false
+      }
+    }
+  }
+
+  private var conditions: some View {
+    VStack(alignment: .leading, spacing: 8) {
       if showsForecast, !weeklySummaries.isEmpty {
         WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
       }
@@ -207,62 +284,6 @@ struct SpotConditionCard: View {
           // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
           .id(simulatorSpot.id)
         }
-      }
-
-      // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
-      // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
-      if let simSpot = simulatorSpot {
-        NavigationLink(destination: InteractiveSimulatorView(spot: simSpot, onSave: onSave)) {
-          Label("詳細を見る（1日の推移）", systemImage: "sun.and.horizon")
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.orange)
-      }
-    }
-    .padding(12)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    .shadow(radius: 8)
-    .task(id: "\(preview.id)-\(forecastSource.rawValue)") {
-      switch preview {
-      case .spot(let spot):
-        previewForecasts = []
-        guard forecastSource == .weatherKit, isStale(spot) else { return }
-        isLoading = true
-        try? await WeatherService.refresh(spot: spot, context: modelContext)
-        isLoading = false
-      case .coordinate(let coord):
-        // 別の座標の予報を残さないよう、取得前に必ず捨てる
-        previewForecasts = []
-        previewFetchedAt = nil
-        // 既に previewSpot があれば使い回す。ここで毎回作り直すと、InteractiveSimulatorView で
-        // 決めた進行方向（subjectAzimuth）が「詳細を見る→戻る→もう一度詳細を見る」のたびに
-        // 消えてしまう（.task(id:) はビューの再表示のたびに再実行されうる）
-        let spot =
-          previewSpot
-          ?? ShootingSpot(
-            name: String(localized: "地点プレビュー"), latitude: coord.latitude, longitude: coord.longitude
-          )
-        previewSpot = spot
-        guard forecastSource == .weatherKit else {
-          // 切り替え前に取った WeatherKit の予報を、保存する地点へ持ち越さない
-          spot.forecasts = []
-          spot.lastFetchedAt = nil
-          return
-        }
-        isLoading = true
-        let result = try? await WeatherService.previewForecast(
-          latitude: coord.latitude, longitude: coord.longitude)
-        previewForecasts = result?.samples ?? []
-        previewFetchedAt = previewForecasts.isEmpty ? nil : result?.fetchedAt
-        spot.forecasts = previewForecasts.map { sample in
-          HourlyForecast(
-            time: sample.time, cloudCover: sample.cloudCover,
-            precipitationProbability: sample.precipitationProbability,
-            visibilityMeters: sample.visibilityMeters, conditionCode: sample.conditionCode)
-        }
-        spot.lastFetchedAt = previewFetchedAt
-        isLoading = false
       }
     }
   }
