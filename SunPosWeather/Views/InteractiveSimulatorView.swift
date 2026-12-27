@@ -42,7 +42,9 @@ struct InteractiveSimulatorView: View {
   /// 順光・逆光の判定にも同じ値が渡る。3D を回すと図と文言が一斉に追従する。
   /// 地点への保存は明示ボタンに分けてある（覗き回しただけで登録値が変わると困るため）
   @State private var viewAzimuth: Double
-  @State private var viewPitch: Double = 24
+  /// 見下ろし角の既定はアイレベル寄り。線路脇に立って構えたときの見え方に近づけ、
+  /// 空と地平線も画面に入れる（下限は `Train3DScene` の 5°）。影を真上から読みたいときはドラッグで上げる
+  @State private var viewPitch: Double = 8
   /// レンズの焦点距離（35mm 判換算）。3D の画角と俯瞰図の扇に同じ値が効くので、
   /// 「200mm ならこの柱は画角の外」といった判断がその場でできる。
   /// **地点には保存しない** — レンズは現地で持ち替えるもので、地点の属性ではない
