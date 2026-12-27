@@ -12,7 +12,7 @@ Please try the following.
 
 3. Map card and sun line
    - Tap the map and check that the spot and the sun line aren't hidden behind the card. Zoom in and out and check that the line stays visible.
-   - Turn your iPhone sideways. Check that the card moves to the right and that the spot and the sun line stay visible. If the card's contents don't fit, check that you can scroll them.
+   - Turn your iPhone sideways. Check that the card moves to the right and that the spot and the sun line stay visible. Check that you can scroll the card's contents and that the forecast source stays visible without scrolling.
    - Use "Show forecast" on the card to open and close the forecast, and check that you can read the dates of the days that aren't selected.
 
 If you updated from 1.1, also check that your saved spots are still there.

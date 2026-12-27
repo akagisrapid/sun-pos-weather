@@ -7,6 +7,8 @@ struct SunConditionSummaryBar: View {
   /// 気象庁モードで雲量の代わりに出す、選んでいる**日**の発表予報。発表が無い日は nil。
   /// 出典・区域名・発表時刻は、同じ画面に置く `JMAForecastSection` が出す
   let jmaDay: JMAForecast.Day?
+  /// 画面が低いときに上下の余白を詰める
+  var isCompact = false
   @AppStorage(ForecastSource.storageKey) private var forecastSource = ForecastSource.weatherKit
 
   var body: some View {
@@ -59,7 +61,8 @@ struct SunConditionSummaryBar: View {
         )
       }
     }
-    .padding(12)
+    .padding(.horizontal, 12)
+    .padding(.vertical, isCompact ? 4 : 12)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
   }
 

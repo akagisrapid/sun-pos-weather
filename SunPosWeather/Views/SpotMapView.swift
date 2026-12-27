@@ -93,6 +93,7 @@ struct SpotMapView: View {
                   day: $previewDay,
                   hour: $previewHour,
                   timeZone: previewTimeZone ?? .current,
+                  isCompact: isCardBeside,
                   onSave: { spot in quickSave(spot) },
                   onDelete: { spot in deleteSpot(spot) },
                   onClose: { self.preview = nil }
@@ -101,9 +102,10 @@ struct SpotMapView: View {
               .padding(.horizontal)
               .padding(.bottom, 8)
               // iPad で地図の全幅に広がると、日時と天気が両端に離れて 1 枚のカードに見えなくなる
+              // 右に置くときも 340pt は取る。これより狭いと、4 項目並んだときに視程の値が切れる
               .frame(
                 maxWidth: isCardBeside
-                  ? min(400, geometry.size.width / 2) : Layout.contentMaxWidth
+                  ? min(400, max(340, geometry.size.width / 2)) : Layout.contentMaxWidth
               )
               .onGeometryChange(for: CGSize.self) {
                 $0.size

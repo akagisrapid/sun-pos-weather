@@ -11,6 +11,8 @@ struct SpotConditionCard: View {
   @Binding var hour: Double
   /// 地点の現地タイムゾーン。`day` と `hour` はこのタイムゾーンでの日付・時刻
   let timeZone: TimeZone
+  /// 画面が低いとき（iPhone の横向きなど）に余白を詰める
+  let isCompact: Bool
   /// 未登録座標のプレビューをそのまま地点として登録する。previewSpot をそのまま渡すため、
   /// シミュレーターで探索した進行方向（`subjectAzimuth`）や取得済みの予報もそのまま引き継がれる
   let onSave: (ShootingSpot) -> Void
@@ -31,6 +33,8 @@ struct SpotConditionCard: View {
   /// この場限りのオブジェクトで、探索中の向き変更が登録値を壊すことはない
   @State private var previewSpot: ShootingSpot?
   @State private var conditionsHeight: CGFloat = 200
+  /// 下にまだ続きがあるか
+  @State private var hasMoreBelow = false
   @State private var showDatePicker = false
   @State private var showDeleteConfirm = false
   @State private var showRenameAlert = false
@@ -108,6 +112,7 @@ struct SpotConditionCard: View {
 
   /// 予報の取得時刻。未登録座標は取得できた時点で「たった今」に相当する
   private var lastFetchedAt: Date? {
+    if forecastSource == .jma { return simulatorSpot?.jmaForecast?.fetchedAt }
     switch preview {
     case .spot(let spot): return spot.lastFetchedAt
     case .coordinate: return previewForecasts.isEmpty ? nil : previewFetchedAt
@@ -122,10 +127,11 @@ struct SpotConditionCard: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: isCompact ? 4 : 8) {
       header
 
-      // 画面が低いときは、地点名・閉じる・詳細のボタンを残して、間だけをスクロールさせる
+      // 画面が低いときは、地点名・閉じる・詳細のボタンを残して、間だけをスクロールさせる。
+      // 予報の出典も、予報と一緒に必ず見えるようスクロールの外に置く
       ScrollView {
         conditions
           .onGeometryChange(for: CGFloat.self) {
@@ -135,7 +141,29 @@ struct SpotConditionCard: View {
           }
       }
       .scrollBounceBehavior(.basedOnSize)
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentSize.height - $0.visibleRect.maxY > 4
+      } action: {
+        hasMoreBelow = $1
+      }
+      // 切れ目が行の間に当たると続きに気付けないので、下端をぼかす
+      .mask {
+        VStack(spacing: 0) {
+          Color.black
+          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+            .frame(height: hasMoreBelow ? 16 : 0)
+        }
+      }
       .frame(maxHeight: conditionsHeight)
+
+      switch forecastSource {
+      case .weatherKit:
+        WeatherAttributionView()
+      case .jma:
+        if let simulatorSpot {
+          JMACredit(spot: simulatorSpot, day: day, calendar: calendar)
+        }
+      }
 
       // 登録済み地点はその実体を、未登録座標は仮の previewSpot をそのまま使う。
       // どちらも ShootingSpot なので、光線シミュレーター側は保存済みかどうかを気にしなくてよい
@@ -148,7 +176,7 @@ struct SpotConditionCard: View {
         .tint(.orange)
       }
     }
-    .padding(12)
+    .padding(isCompact ? 8 : 12)
     // `.background(.regularMaterial, in:)` だと、スクロール領域の中の `.secondary` の文字
     // （日の出入り・気象庁の発表元）が描かれないことがある（iOS 27.2 のシミュレータで確認）
     .background {
@@ -200,7 +228,7 @@ struct SpotConditionCard: View {
   }
 
   private var conditions: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: isCompact ? 2 : 8) {
       if showsForecast, !weeklySummaries.isEmpty {
         WeeklyForecastStrip(summaries: weeklySummaries, selectedDay: $day, calendar: calendar)
       }
@@ -224,9 +252,7 @@ struct SpotConditionCard: View {
         }
         Spacer()
         // 予報がいつ時点のものかは、雲量の数字と同じ場所で見えないと意味がない
-        if forecastSource == .weatherKit {
-          ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
-        }
+        ForecastFreshnessLabel(lastFetchedAt: lastFetchedAt)
         // 時差の表示は時刻の補足なので、横に並べず時刻の下に置く（英語では 1 行に収まらない）
         VStack(alignment: .trailing, spacing: 0) {
           Text(dateTime.shortTime(in: timeZone))
@@ -247,7 +273,8 @@ struct SpotConditionCard: View {
       SunConditionSummaryBar(
         condition: condition,
         jmaDay: forecastSource == .jma
-          ? simulatorSpot?.jmaForecast?.day(on: dateTime, calendar: calendar) : nil)
+          ? simulatorSpot?.jmaForecast?.day(on: dateTime, calendar: calendar) : nil,
+        isCompact: isCompact)
       HStack {
         if let sunrise = sunTimes.sunrise, let sunset = sunTimes.sunset {
           Label(
@@ -272,18 +299,14 @@ struct SpotConditionCard: View {
         .disabled(forecastSource == .weatherKit && weeklySummaries.isEmpty)
       }
       .font(.caption)
-      switch forecastSource {
-      case .weatherKit:
-        WeatherAttributionView()
-      case .jma:
-        // 閉じていても外さない。予報の取得と、上の「この日の天気」の出典表示を受け持っている
-        if let simulatorSpot {
-          JMAForecastSection(
-            spot: simulatorSpot, selectedDay: $day, calendar: calendar, isExpanded: showsForecast
-          )
-          // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
-          .id(simulatorSpot.id)
-        }
+      // 閉じていても外さない。予報の取得と、取得できないときの説明を受け持っている
+      if forecastSource == .jma, let simulatorSpot {
+        JMAForecastSection(
+          spot: simulatorSpot, selectedDay: $day, calendar: calendar, isExpanded: showsForecast,
+          showsCredit: false
+        )
+        // 取得中・区域選択の状態を、切り替えた先の地点に持ち越さない
+        .id(simulatorSpot.id)
       }
     }
   }
