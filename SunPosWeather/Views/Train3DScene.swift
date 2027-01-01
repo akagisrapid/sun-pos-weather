@@ -32,8 +32,7 @@ struct Train3DScene: View {
   let subjectAzimuth: Double
   let sunAzimuth: Double
   let sunElevation: Double
-  /// nil は予報なし。快晴と同じ光量で描かれるが、それを「快晴の予報がある」と
-  /// 読ませないための手がかりは、併置される俯瞰図とインフォバーが担う
+  /// nil は雲量が分からない。白い光と薄い影で、光の向きだけを示す
   let cloudCover: Int?
   /// 稜線（山・ビルなどの遮蔽物）に隠れて直射光が届かないか。true では雲量に関わらず直射光ゼロ
   var isOccludedByRidge: Bool = false

@@ -32,6 +32,7 @@ enum SkyPalette {
 
   /// 俯瞰図の円盤を塗る色と、その縁の色
   static func disc(for sunElevation: Double, cloudCover: Int?) -> (fill: SkyColor, edge: SkyColor) {
+    if isUnknownDaylight(sunElevation, cloudCover: cloudCover) { return (gray(0.95), gray(0.55)) }
     let base = clearSkyDisc(for: sunElevation)
     return (
       overcast(base.fill, cloudCover: cloudCover), overcast(base.edge, cloudCover: cloudCover)
@@ -63,6 +64,7 @@ enum SkyPalette {
   /// グラデーションの段。曇るほど彩度が落ちるだけでなく、天頂と地平の差そのものが縮む
   /// （快晴の空は上下で色が大きく違うが、曇天は一様な灰色になる）
   static func backgroundColors(for sunElevation: Double, cloudCover: Int?) -> [SkyColor] {
+    if isUnknownDaylight(sunElevation, cloudCover: cloudCover) { return [gray(0.86), gray(0.95)] }
     let base = clearSkyBackground(for: sunElevation).map { overcast($0, cloudCover: cloudCover) }
     guard let cloudCover, !base.isEmpty else { return base }
 
@@ -106,10 +108,17 @@ enum SkyPalette {
 
   // MARK: - 雲量の適用
 
+  /// 太陽は出ているが雲量が分からないか。このとき空は無彩色にする。青空や夕焼けの色で塗ると、
+  /// 気象庁が「雨」と発表している日まで晴れて見える。曇天の灰色（もっと暗い）にもしない。
+  /// 太陽が地平線下の暗さは雲量によらないので、夜と薄明の色はそのまま使う
+  private static func isUnknownDaylight(_ sunElevation: Double, cloudCover: Int?) -> Bool {
+    cloudCover == nil && !isDark(sunElevation)
+  }
+
   /// 雲量を反映した色。彩度を落として灰色へ寄せ、あわせてわずかに暗くする。
   ///
-  /// nil（予報なし）は快晴の色をそのまま返す。曇天と決めつけないためで、
-  /// 未確定であることは呼び出し側が別の手がかり（円盤の破線の縁）で示す
+  /// nil（雲量が分からない）は色を変えずに返す。日中は `isUnknownDaylight` が先に無彩色へ
+  /// 分けるので、ここへ来る nil は夜と薄明だけ
   static func overcast(_ base: SkyColor, cloudCover: Int?) -> SkyColor {
     guard let cloudCover else { return base }
     let cover = coverRatio(cloudCover)

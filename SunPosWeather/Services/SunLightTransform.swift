@@ -92,20 +92,24 @@ enum SunLightTransform {
     // 減衰そのものは俯瞰図と共有する（同じ時刻で 2D と 3D の光の強さが食い違わないように）
     let cloudFactor = Float(
       LightGeometry.directSunFraction(cloudCover: cloudCover, isOccludedByRidge: isOccludedByRidge))
-    light.intensity = 14000 * elevationFactor * cloudFactor
-    light.color = sunlightColor(sunElevation: sunElevation)
+    // 雲量が分からないときは半分に落とし、影を薄くする（濃さまで言い切らない。
+    // 俯瞰図の「輪郭だけの影」にあたる）。光の向きは読めるだけ残す
+    light.intensity = 14000 * elevationFactor * cloudFactor * (cloudCover == nil ? 0.5 : 1)
+    // 雲量が分からないときは夕日の橙に寄せない（俯瞰図と同じ扱い）
+    light.color = cloudCover == nil ? .white : sunlightColor(sunElevation: sunElevation)
     return light
   }
 
   /// 空全体からの回り込み光。直射が無い夜間・曇天でも被写体が見える最低限を確保する。
   /// 雲が多いほど強め（曇天は空全体が光源になる）、太陽が沈むほど弱く青くする。
-  /// cloudCover が nil（予報なし）では雲による増光を仮定しない（＝快晴と同じ扱い）
+  /// cloudCover が nil（雲量が分からない）の日中は快晴と曇天の中間にする。直射光を落とした分、
+  /// 絵が暗くならないようにするため
   static func skylightComponent(sunElevation: Double, cloudCover: Int?) -> DirectionalLightComponent
   {
     var light = DirectionalLightComponent()
     // 薄明（-6°）から日の出にかけて立ち上がる
     let dayFactor = Float(min(1, max(0, (sunElevation + 6) / 12)))
-    let cloudBoost = 1 + Float(cloudCover ?? 0) / 100 * 1.2
+    let cloudBoost = 1 + Float(cloudCover ?? (sunElevation > 0 ? 50 : 0)) / 100 * 1.2
     light.intensity = (200 + 1400 * dayFactor) * cloudBoost
     light.color =
       sunElevation > 0

@@ -83,20 +83,19 @@ struct SimulatorCanvas: View {
     LightGeometry.directSunFraction(cloudCover: cloudCover, isOccludedByRidge: isOccludedByRidge)
   }
 
-  /// 予報が無い時刻。光の質を仮定できないため快晴と同じ絵になる。
-  /// そのままでは「快晴の予報がある」と読めてしまうので、別の手がかりで未確定を示す
+  /// 雲量が分からない時刻（予報の範囲外、または雲量を発表しない気象庁モード）。
+  /// 光の質は描かず、太陽の位置だけで決まるもの（向き・影の長さ）だけを描く
   private var isForecastUnknown: Bool { cloudCover == nil }
 
   /// 影と光線を描くかどうかの判断。キャプションの文言と同じ区分を使うことで、
   /// 「影は出ない」と書いてあるのに影が描かれている、という食い違いを防ぐ。
-  /// 予報なしは快晴と同じ絵にする（未確定であることは破線の縁で示す）
+  /// 雲量が分からないときも影と光線は向きを示すために描く（影は輪郭だけにする）
   private var sharpness: LightGeometry.ShadowSharpness {
     let value = sharpnessForCaption
     return value == .unknown ? .crisp : value
   }
 
-  /// 文字で伝えるときの区分。絵と違って予報なしを快晴に潰さず、そのまま「不明」と言う。
-  /// 絵は仮に描くしかないが、言葉なら分からないと言えるため
+  /// 文字で伝えるときの区分。雲量が分からなければ、そのまま「不明」と言う
   private var sharpnessForCaption: LightGeometry.ShadowSharpness {
     LightGeometry.shadowSharpness(cloudCover: cloudCover, isOccludedByRidge: isOccludedByRidge)
   }
@@ -165,7 +164,7 @@ struct SimulatorCanvas: View {
       if detail == .full {
         drawCompassRose(ctx: ctx, center: center, radius: radius)
       }
-      if isSunUp {
+      if isSunUp && !isForecastUnknown {
         drawLightWash(ctx: ctx, center: center, radius: radius)
       }
       if let subjectAzimuth {
@@ -217,7 +216,7 @@ struct SimulatorCanvas: View {
     // 地図を敷くときは空の色を薄く掛ける（時刻による空の変化は残しつつ、地面を透かす）
     ctx.fill(circle, with: .color(colors.fill.color.opacity(mapCenter == nil ? 1 : 0.45)))
     if isForecastUnknown {
-      // 予報が無い時刻は快晴と同じ明るい絵になる。縁を破線にして「光の質は未確定」を示す
+      // 縁を破線にして「光の質は未確定」を示す
       ctx.stroke(
         circle, with: .color(colors.edge.color.opacity(0.8)),
         style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
@@ -368,6 +367,14 @@ struct SimulatorCanvas: View {
         x: center.x - perpendicular.dx * halfWidth, y: center.y - perpendicular.dy * halfWidth))
     path.closeSubpath()
 
+    if isForecastUnknown {
+      // 影が出るかどうかは雲量しだいなので塗らない。向きと長さは太陽の位置だけで決まるので輪郭で示す
+      ctx.stroke(
+        path, with: .color(Color(white: 0.35)),
+        style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+      return
+    }
+
     ctx.fill(
       path,
       with: .linearGradient(
@@ -390,7 +397,9 @@ struct SimulatorCanvas: View {
     let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
 
     if isSunUp {
-      let warmth = max(0, min(1, (25 - sunElevation) / 25)) * directness
+      // 雲量が分からないときは夕日の橙に寄せない（夕焼けになるかは雲しだい）
+      let warmth =
+        isForecastUnknown ? 0 : max(0, min(1, (25 - sunElevation) / 25)) * directness
       let shade: RGB = (0.30, 0.32, 0.38)
       let litUnderClearSky: RGB = (1.0, 0.90 - 0.15 * warmth, 0.55 - 0.30 * warmth)
       // 曇天での収束先。明暗の中間（＝どちらの面も同じ明るさ）
@@ -503,8 +512,9 @@ struct SimulatorCanvas: View {
         iconName = "cloud.fill"
         iconColor = .init(white: 0.58)
       case .crisp, .unknown:
-        iconName = "sun.max.fill"
-        iconColor = sunElevation < 20 ? .orange : .yellow
+        // 雲量が分からないときは塗りつぶさない（晴れて見えている太陽ではなく、方位の印）
+        iconName = isForecastUnknown ? "sun.max" : "sun.max.fill"
+        iconColor = isForecastUnknown || sunElevation < 20 ? .orange : .yellow
       }
     }
     let size = min(22, max(11, radius * 0.17))
