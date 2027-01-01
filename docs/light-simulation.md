@@ -251,7 +251,7 @@ static func directSunFraction(cloudCover: Int?, isOccludedByRidge: Bool = false)
 
 表現ごとに別の係数を持たせると、同じ時刻の絵で「影は濃いのに面の明暗差が無い」といった食い違いが出る。**2D と 3D で同じ時刻の光の強さが違って見えたら、どちらが正しいのか読めなくなる。**
 
-`nil`（予報なし）が 1 を返すのは「快晴と断定した」のではなく「減衰を仮定できない」という意味。呼び出し側は予報がある快晴と見分けられる手がかりを別に持つ（俯瞰図では円盤の縁を破線にする）。
+`nil`（予報なし）が 1 を返すのは「快晴と断定した」のではなく「減衰を仮定できない」という意味。呼び出し側は快晴の絵にせず、向きだけを描く（空は無彩色、影は輪郭だけ）。
 
 ### 3.5 影の出方の分類
 
@@ -376,7 +376,7 @@ SwiftUI の Canvas は **Y 軸が下向き**なので、通常の数学座標と
    let length = min(radius * 0.92, subjectR * CGFloat(ratio) * 1.4)
    ```
 
-   円盤からはみ出さないよう半径でクランプする。`sharpness == .absent` なら描かない
+   円盤からはみ出さないよう半径でクランプする。`sharpness == .absent` なら描かない。雲量が `nil` なら塗らずに破線の輪郭だけを描く（向きと長さは太陽の位置だけで決まるが、影が出るかは雲しだいなので）
 
 4. **平行光線** — 太陽から被写体へ向かう矢印つきの線
 
@@ -474,8 +474,8 @@ static func sunlightComponent(sunElevation: Double, cloudCover: Int?) -> Directi
 
   let elevationFactor = Float(min(1, max(0.05, sin(sunElevation * .pi / 180) * 1.5)))
   let cloudFactor = Float(LightGeometry.directSunFraction(cloudCover: cloudCover))
-  light.intensity = 14000 * elevationFactor * cloudFactor
-  light.color = sunlightColor(sunElevation: sunElevation)
+  light.intensity = 14000 * elevationFactor * cloudFactor * (cloudCover == nil ? 0.5 : 1)
+  light.color = cloudCover == nil ? .white : sunlightColor(sunElevation: sunElevation)
   return light
 }
 ```
@@ -499,7 +499,7 @@ return .init(red: 1.0, green: 1.0 - 0.42 * warmth, blue: 1.0 - 0.72 * warmth, al
 static func skylightComponent(sunElevation: Double, cloudCover: Int?) -> DirectionalLightComponent {
   var light = DirectionalLightComponent()
   let dayFactor = Float(min(1, max(0, (sunElevation + 6) / 12)))
-  let cloudBoost = 1 + Float(cloudCover ?? 0) / 100 * 1.2
+  let cloudBoost = 1 + Float(cloudCover ?? (sunElevation > 0 ? 50 : 0)) / 100 * 1.2
   light.intensity = (200 + 1400 * dayFactor) * cloudBoost
   light.color = sunElevation > 0
     ? .init(white: 0.9, alpha: 1)
@@ -511,6 +511,7 @@ static func skylightComponent(sunElevation: Double, cloudCover: Int?) -> Directi
 - **真上から当てる**（`skylightRotation()` = 仰角 90°）。方向を持たせると太陽が作る影と競合して、時刻を変えても陰影が変わらなくなる
 - `dayFactor` は市民薄明（-6°）から日の出にかけて立ち上がる
 - `cloudBoost` は**雲が多いほど強くする**。曇天は空全体が光源になるため
+- 雲量が `nil` の日中は直射光を半分・白にし、天空光を快晴と曇天の中間にする。影が薄くなり、向きは分かるが濃さまでは言い切らない絵になる
 
 ### 6.3 二つを分ける理由
 
@@ -597,7 +598,7 @@ private var cameraPosition: SIMD3<Float> {
 
 ```swift
 static func overcast(_ base: SkyColor, cloudCover: Int?) -> SkyColor {
-  guard let cloudCover else { return base }        // 予報なしは快晴の色のまま
+  guard let cloudCover else { return base }        // 夜と薄明だけ（日中の nil は先に無彩色へ分ける）
   let cover = Double(cloudCover) / 100
   let luminance = 0.299 * base.red + 0.587 * base.green + 0.114 * base.blue
   let desaturated = blend(base, toward: gray(luminance), amount: cover * 0.85)
@@ -618,7 +619,7 @@ return base.map { blend($0, toward: average, amount: flattening) }
 
 **曇るほど天頂と地平の色差そのものを縮める。** 快晴の空は上下で色が大きく違うが、曇天は一様な灰色になる。
 
-`nil`（予報なし）は快晴の色をそのまま返す。曇天と決めつけないためで、未確定であることは俯瞰図の円盤の**破線の縁**が示す。絵は仮に描くしかないが、言葉と線種なら「分からない」と言える。
+`nil`（雲量が分からない）の日中は、`disc` も `backgroundColors` も明るい無彩色を返す（`isUnknownDaylight`）。青空や夕焼けの色では晴れて見え、曇天の暗い灰色では曇りと決めつけるため。太陽が地平線下の暗さは雲量によらないので、夜と薄明の色はそのまま使う。
 
 ---
 

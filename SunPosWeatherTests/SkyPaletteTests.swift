@@ -44,14 +44,28 @@ struct SkyPaletteTests {
 
   // MARK: - 予報なし
 
-  @Test func missingForecastKeepsClearSkyColors() {
-    // 予報が無いことを曇天と決めつけない（未確定は円盤の破線の縁が担う）
-    #expect(
-      SkyPalette.disc(for: 30, cloudCover: nil).fill == SkyPalette.disc(for: 30, cloudCover: 0).fill
-    )
-    #expect(
-      SkyPalette.backgroundColors(for: 30, cloudCover: nil)
-        == SkyPalette.backgroundColors(for: 30, cloudCover: 0))
+  @Test func missingCloudCoverIsNeitherClearNorOvercast() {
+    // 雲量が分からない日中は無彩色にする。青空・夕焼けにも、曇天の暗い灰色にも見せない
+    for elevation in [0.0, 3, 10, 30, 60] {
+      let fill = SkyPalette.disc(for: elevation, cloudCover: nil).fill
+      #expect(fill.isNearlyGray)
+      #expect(fill.red > SkyPalette.disc(for: elevation, cloudCover: 100).fill.red)
+      for color in SkyPalette.backgroundColors(for: elevation, cloudCover: nil) {
+        #expect(color.isNearlyGray)
+      }
+    }
+  }
+
+  @Test func missingCloudCoverKeepsNightAndTwilightColors() {
+    // 太陽が地平線下の暗さは雲量によらない
+    for elevation in [-30.0, -15, -8, -3] {
+      #expect(
+        SkyPalette.disc(for: elevation, cloudCover: nil).fill
+          == SkyPalette.disc(for: elevation, cloudCover: 0).fill)
+      #expect(
+        SkyPalette.backgroundColors(for: elevation, cloudCover: nil)
+          == SkyPalette.backgroundColors(for: elevation, cloudCover: 0))
+    }
   }
 
   // MARK: - 背景グラデーション
